@@ -2076,6 +2076,10 @@ function confirmSubmit(){
 function doSubmit(d,btn,sTxt,sSpn){
   var serverData = Object.assign({}, d);
   delete serverData.salesEmail;
+  if(d.isUpdate || IS_UPDATE_MODE){
+    serverData.isUpdate = true;
+    serverData.action = 'updateOrder';
+  }
 
   function submitToServer(pdfB64){
     serverData.pdfBase64=pdfB64||'';
