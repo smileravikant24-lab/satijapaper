@@ -40,7 +40,7 @@ const BUTTON_DEFS = [
   { key: 'DAppointment',      cls: 'btn-form',   icon: 'fas fa-calendar-check',label: 'Dist Appointment' },
   { key: 'disPurchase',       cls: 'btn-form',   icon: 'fas fa-cart-shopping', label: 'Dist Purchase' },
   { key: 'DealerAppointment', cls: 'btn-form',   icon: 'fas fa-calendar-check',label: 'Dealer Appointment' },
-  { key: 'dealerDisplay',     cls: 'btn-dash',   icon: 'fas fa-store',         label: 'Dealer (Ind) Display' },
+  { key: 'Display',     cls: 'btn-dash',         icon: 'fas fa-store',         label: 'Display URL' },
   { key: 'sellout',           cls: 'btn-dash',   icon: 'fas fa-chart-line',    label: 'Sellout' },
   { key: 'dsr',               cls: 'btn-sheet',  icon: 'fas fa-clipboard-list',label: 'DSR' },
   { key: 'stockdash',         cls: 'btn-sheet',  icon: 'fas fa-gauge',         label: 'Our Dist Stock' },
