@@ -3,3 +3,5 @@ seed-firestore.js
 serviceAccountKey.json
 *.env
 .env*
+*.gs
+
