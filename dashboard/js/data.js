@@ -107,7 +107,7 @@ export const DB = [
 
   // ── D) PURCHASE & INVENTORY ───────────────────────────────────
   {cat:"Purchase",name:"Purchase FMS",
-   pc:"Ms. Richa",solver:"Neha / Pranav",exec:"Khushi",links:{fms:1}},
+   pc:"Ms. Richa",solver:"Neha / Pranav",exec:"Khushi",urls:{fms:"https://satijapaper.com/purchase/"},links:{fms:1}},
   {cat:"Purchase",name:"New Purchase FMS",
    pc:"-",solver:"-",exec:"-",links:{fms:1,sheet:1,gasForm:1,video:1,videoBCI:1}},
   {cat:"Purchase",name:"Stock Transfer FMS",
