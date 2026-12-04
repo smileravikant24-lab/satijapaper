@@ -1055,7 +1055,7 @@
         <img src="logo.png" alt="Satija Paper logo" style="height:48px; width:48px; object-fit:contain;">
         <div>
           <h1>Purchase order tracker</h1>
-          <div class="sub" style="margin-top:2px;">Build: 2026-11-29-v1</div>
+          <div class="sub" style="margin-top:2px;">Build: 2026-12-04-v1</div>
         </div>
       </div>
       <div style="display:flex; gap:8px; align-items:center;">
@@ -1221,7 +1221,13 @@
     let currentUser = 'all';
     let pendingDocs = {};
     let signedIn = false;
+    let signedInEmail = '';
     const stepInFlight = new Set();
+
+    function isCurrentUserAdmin() {
+      const e = (signedInEmail || '').toLowerCase().trim();
+      return !!(e && (ADMIN_EMAILS.includes(e) || e === 'mis@satijapaper.com'));
+    }
 
     // ===== GOOGLE SIGN-IN CONFIG =====
     // Google Cloud Console > APIs & Services > Credentials > Create OAuth client ID
@@ -1284,6 +1290,7 @@
       if (!email) return;
       email = email.toLowerCase().trim();
       signedIn = true;
+      signedInEmail = email;
       const signedOutEl = document.getElementById('signedOutView');
       const signedInEl = document.getElementById('signedInView');
       const emailEl = document.getElementById('signedInEmail');
@@ -1351,6 +1358,7 @@
     function signOutUser() {
       currentUser = 'all';
       signedIn = false;
+      signedInEmail = '';
       try {
         localStorage.removeItem('purchaseFmsUser');
         sessionStorage.removeItem('sp_purchase_authorized');
@@ -1558,9 +1566,34 @@
                 }
               }
             }
+
+            // Recover PO7 GR Copy if it was stored inside PO6.docs while PO7 stayed pending
+            // (unless Admin explicitly reopened PO7 for fresh re-upload).
+            if (!isTransferNA(o, 'PO7') && o.steps.PO7) {
+              if (o.steps.PO7.isCheckBill) delete o.steps.PO7.isCheckBill;
+              const legacyGrInPo6 = o.steps.PO6 && o.steps.PO6.docs && o.steps.PO6.docs['GR Copy'];
+              const po7HasGr = o.steps.PO7.docs && o.steps.PO7.docs['GR Copy'];
+              if (legacyGrInPo6 && o.steps.PO7.status !== 'done' && o.steps.PO7.status !== 'skipped' && !o.steps.PO7.reopenedByAdmin && !po7HasGr) {
+                o.steps.PO7.docs = o.steps.PO7.docs || {};
+                o.steps.PO7.docs['GR Copy'] = legacyGrInPo6;
+                o.steps.PO7.status = 'done';
+                o.steps.PO7.actual = o.steps.PO7.actual || (o.steps.PO6 && o.steps.PO6.actual) || Date.now();
+                if (!o.steps.PO7.planned && o.steps.PO6 && o.steps.PO6.actual) {
+                  o.steps.PO7.planned = o.steps.PO6.actual + (24 * 3600 * 1000);
+                }
+                if (o.steps.PO6 && o.steps.PO6.docs) delete o.steps.PO6.docs['GR Copy'];
+                o._needsBackendRepair = true;
+              }
+            }
           }
           return o;
         }).sort((a, b) => poNumber(b.id) - poNumber(a.id));
+
+        const repairedOrders = orders.filter(x => x._needsBackendRepair);
+        repairedOrders.forEach(x => { delete x._needsBackendRepair; });
+        if (repairedOrders.length > 0) {
+          Promise.all(repairedOrders.map(x => backendSaveOrder(x).catch(err => console.error('GR migration save failed', x.id, err))));
+        }
 
         try {
           localStorage.setItem('purchaseFmsOrders', JSON.stringify(orders));
@@ -1683,15 +1716,16 @@
     async function saveOrder(o) {
       try {
         if (o.steps && o.steps.PO3 && o.steps.PO3.transferStatus === 'Yes') {
-          ['PO4', 'PO5', 'PO6', 'PO7'].forEach(k => {
+          ['PO4', 'PO6', 'PO7', 'PO8'].forEach(k => {
             if (!o.steps[k]) o.steps[k] = {};
             o.steps[k].status = 'skipped';
             o.steps[k].planned = null;
             o.steps[k].actual = null;
-            if (k === 'PO7') o.steps[k].isCheckBill = true;
+            if (k === 'PO8') o.steps[k].isCheckBill = true;
           });
         }
         await backendSaveOrder(o);
+        try { localStorage.setItem('purchaseFmsOrders', JSON.stringify(orders)); } catch (e) { }
         return true;
       } catch (e) {
         console.error('save failed', e);
@@ -2457,7 +2491,12 @@
           }).join('');
           if (chips) actionHtml = `<div style="margin-top:6px;">${chips}</div>`;
         }
-        stepsHtml += `<div class="${cls}"><div class="name">${s.key} \u00b7 ${s.label}</div><div class="ts" style="font-size:11px; color:var(--ink-faint); margin-top:2px;">${s.doerName}</div>${plannedLine}${doneLine}${extraFieldsHtml}${actionHtml}</div>`;
+        const adminEditBtn = isCurrentUserAdmin()
+          ? `<div style="margin-top:8px; padding-top:6px; border-top:1px dashed var(--border); display:flex; justify-content:flex-end;">
+              <button type="button" class="btn ghost small" style="padding:2px 9px; font-size:11px;" onclick="openAdminStepModal('${o.id}','${s.key}'); event.stopPropagation();">Modify</button>
+            </div>`
+          : '';
+        stepsHtml += `<div class="${cls}"><div class="name">${s.key} \u00b7 ${s.label}</div><div class="ts" style="font-size:11px; color:var(--ink-faint); margin-top:2px;">${s.doerName}</div>${plannedLine}${doneLine}${extraFieldsHtml}${actionHtml}${adminEditBtn}</div>`;
       });
       stepsHtml += `</div>`;
 
@@ -2689,6 +2728,7 @@
 
       o.steps[stepKey].status = 'done';
       o.steps[stepKey].actual = Date.now();
+      if (o.steps[stepKey].reopenedByAdmin) delete o.steps[stepKey].reopenedByAdmin;
       if (stepKey === 'PO8') o.steps.PO8.isCheckBill = true;
       if (Object.keys(docsFlag).length) o.steps[stepKey].docs = docsFlag;
       if (pendingDocs[orderId]) delete pendingDocs[orderId][stepKey];
@@ -2915,6 +2955,495 @@
 
     function promptUpdateEwayBill(orderId) {
       openEwayBillModal(orderId);
+    }
+
+    // ===== ADMIN: MODIFY ANY STEP (PO1 - PO8) =====
+    let adminModalDocState = {};
+    let adminModalUploads = {};
+
+    function toLocalDatetimeInput(ms) {
+      if (!ms || isNaN(Number(ms))) return '';
+      const d = new Date(Number(ms));
+      if (isNaN(d.getTime())) return '';
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function fromLocalDatetimeInput(val) {
+      if (!val) return null;
+      const t = new Date(val).getTime();
+      return isNaN(t) ? null : t;
+    }
+
+    function getAdminModalDocLabels(o, stepKey) {
+      const stepDef = STEPS.find(s => s.key === stepKey) || { docs: [] };
+      const st = (o.steps && o.steps[stepKey]) || {};
+      return Array.from(new Set([...(stepDef.docs || []), ...Object.keys(st.docs || {})]));
+    }
+
+    function renderAdminModalDocs(orderId, stepKey) {
+      const container = document.getElementById('admDocsContainer');
+      if (!container) return;
+      const labels = Object.keys(adminModalDocState);
+      if (!labels.length) {
+        container.innerHTML = `<div class="ts" style="color:var(--ink-faint); font-style:italic;">No documents configured for this step.</div>`;
+        return;
+      }
+      container.innerHTML = labels.map(label => {
+        const files = adminModalDocState[label] || [];
+        const picked = adminModalUploads[label] || [];
+        const existingHtml = files.length
+          ? files.map((f, fi) => `
+              <span class="doc-chip" style="gap:6px;">
+                <a href="${f.url ? escapeHtml(f.url) : '#'}" ${f.url ? 'target="_blank"' : `onclick="viewDoc('${orderId}','${stepKey}','${escapeHtml(label)}',${fi});return false;"`} style="color:inherit; text-decoration:none;">
+                  ${escapeHtml(f.name || label)} &#8599;
+                </a>
+                <button type="button" onclick="adminRemoveExistingDoc('${escapeHtml(label)}',${fi})" title="Remove this file" style="border:none; background:transparent; color:var(--danger); cursor:pointer; font-weight:700; padding:0 2px; line-height:1;">&times;</button>
+              </span>`).join('')
+          : `<span class="ts" style="color:var(--ink-faint); font-style:italic;">No file uploaded</span>`;
+
+        const pickedHtml = picked.length
+          ? `<div class="ts" style="color:var(--accent-ink); margin-top:4px;">&#10003; ${picked.length} new file(s) ready: ${picked.map(x => escapeHtml(x.name)).join(', ')} <a href="#" onclick="adminClearPickedDocs('${escapeHtml(label)}');return false;" style="color:var(--danger); margin-left:6px;">clear</a></div>`
+          : '';
+
+        return `
+          <div style="padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:#FAFAFA; margin-bottom:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <span style="font-weight:600; font-size:12px; color:var(--ink);">${escapeHtml(label)}</span>
+              <input type="file" multiple accept=".pdf,application/pdf,image/*" style="font-size:11px; max-width:220px;" onchange="adminPickDocFiles(event, '${escapeHtml(label)}')">
+            </div>
+            <div>${existingHtml}</div>
+            ${pickedHtml}
+          </div>`;
+      }).join('');
+    }
+
+    function adminRemoveExistingDoc(label, idx) {
+      if (!adminModalDocState[label]) return;
+      adminModalDocState[label].splice(idx, 1);
+      const modalEl = document.getElementById('adminStepModalCard');
+      if (modalEl) {
+        renderAdminModalDocs(modalEl.dataset.orderId, modalEl.dataset.stepKey);
+      }
+    }
+
+    function adminClearPickedDocs(label) {
+      delete adminModalUploads[label];
+      const modalEl = document.getElementById('adminStepModalCard');
+      if (modalEl) {
+        renderAdminModalDocs(modalEl.dataset.orderId, modalEl.dataset.stepKey);
+      }
+    }
+
+    function adminPickDocFiles(evt, label) {
+      const files = Array.from(evt.target.files || []);
+      if (!files.length) return;
+      const existingCount = (adminModalDocState[label] || []).length;
+      const pickedCount = (adminModalUploads[label] || []).length;
+      if (existingCount + pickedCount + files.length > MAX_FILES_PER_DOC) {
+        toast.warn(`Max ${MAX_FILES_PER_DOC} files allowed per document (${label}). Remove old file(s) first or select fewer.`, 'File Limit');
+        evt.target.value = '';
+        return;
+      }
+      const big = files.find(f => f.size > 4 * 1024 * 1024);
+      if (big) {
+        toast.warn(`File too large (max 4MB): ${big.name}`, 'File Too Large');
+        evt.target.value = '';
+        return;
+      }
+      Promise.all(files.map(f => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({ dataUrl: reader.result, name: f.name });
+        reader.onerror = reject;
+        reader.readAsDataURL(f);
+      }))).then(list => {
+        adminModalUploads[label] = (adminModalUploads[label] || []).concat(list);
+        evt.target.value = '';
+        const modalEl = document.getElementById('adminStepModalCard');
+        if (modalEl) {
+          renderAdminModalDocs(modalEl.dataset.orderId, modalEl.dataset.stepKey);
+        }
+      }).catch(() => toast.error('Could not read selected file.', 'Read Error'));
+    }
+
+    function adminSetPendingInModal() {
+      const stEl = document.getElementById('adm-status');
+      const actEl = document.getElementById('adm-actual');
+      if (stEl) stEl.value = 'pending';
+      if (actEl) actEl.value = '';
+      toast.info('Status set to Pending. Remove any wrong document below if needed, then click Save Changes.', 'Ready to Reopen');
+    }
+
+    function adminToggleCostAmount(field) {
+      const sel = document.getElementById(`adm-po5-sel-${field}`);
+      const inp = document.getElementById(`adm-po5-amt-${field}`);
+      if (!sel || !inp) return;
+      inp.style.display = sel.value === 'Amount' ? 'block' : 'none';
+      if (sel.value !== 'Amount') inp.value = '';
+    }
+
+    function openAdminStepModal(orderId, stepKey) {
+      if (!isCurrentUserAdmin()) {
+        toast.warn('Only admins can modify steps.', 'Access Denied');
+        return;
+      }
+      const o = orders.find(x => x.id === orderId);
+      if (!o) return;
+      const stepDef = STEPS.find(s => s.key === stepKey);
+      if (!stepDef) return;
+      if (!o.steps) o.steps = {};
+      if (!o.steps[stepKey]) {
+        o.steps[stepKey] = {
+          status: stepKey === 'PO1' ? 'done' : 'pending',
+          planned: (o.createdAt || Date.now()) + stepDef.hours * 3600 * 1000,
+          actual: stepKey === 'PO1' ? (o.createdAt || Date.now()) : null
+        };
+      }
+      const st = o.steps[stepKey];
+
+      // Initialize doc state cleanly from current step docs
+      adminModalDocState = {};
+      adminModalUploads = {};
+      getAdminModalDocLabels(o, stepKey).forEach(label => {
+        const entry = st.docs && st.docs[label];
+        if (entry) {
+          const list = (entry.files && entry.files.length) ? entry.files : [entry];
+          adminModalDocState[label] = list.map(f => ({ name: f.name || label, url: f.url || null }));
+        } else {
+          adminModalDocState[label] = [];
+        }
+      });
+
+      const curStatus = st.status || 'pending';
+      let stepFieldsHtml = '';
+
+      if (stepKey === 'PO1') {
+        stepFieldsHtml = `
+          <div class="field" style="margin-bottom:10px;">
+            <label style="font-size:12px; font-weight:600; color:var(--ink-muted);">Order Remarks</label>
+            <input type="text" id="adm-po1-remarks" value="${escapeHtml(o.remarks || '')}" placeholder="Optional order remarks" style="width:100%; padding:8px 10px; border:1px solid var(--border-strong); border-radius:6px; box-sizing:border-box;">
+          </div>`;
+      } else if (stepKey === 'PO3') {
+        const p3Fields = [
+          ['vehicleNumber', 'Vehicle Number', 'text', ''],
+          ['driverNumber', 'Driver Mobile (10 digits)', 'tel', 'maxlength="10" inputmode="numeric"'],
+          ['transporterName', 'Transporter Name', 'text', ''],
+          ['invoiceNumber', 'Invoice Number', 'text', ''],
+          ['invoiceDate', 'Invoice Date', 'date', ''],
+          ['invoiceCreditDays', 'Credit Days', 'number', ''],
+          ['invoiceAmount', 'Invoice Amount', 'number', 'step="0.01"']
+        ];
+        const inputsHtml = p3Fields.map(([f, lbl, tp, ext]) => `
+          <div class="field" style="margin-bottom:8px;">
+            <label style="font-size:11.5px; font-weight:600; color:var(--ink-muted); display:block; margin-bottom:3px;">${lbl}</label>
+            <input type="${tp}" id="adm-po3-${f}" value="${escapeHtml(st[f] !== undefined && st[f] !== null ? String(st[f]) : '')}" ${ext} style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; box-sizing:border-box;">
+          </div>`).join('');
+        const trVal = st.transferStatus || '';
+        stepFieldsHtml = `
+          <div class="field-grid" style="margin-bottom:8px;">
+            ${inputsHtml}
+            <div class="field" style="margin-bottom:8px;">
+              <label style="font-size:11.5px; font-weight:600; color:var(--ink-muted); display:block; margin-bottom:3px;">Transfer Status (Drop?)</label>
+              <select id="adm-po3-transferStatus" style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; box-sizing:border-box; background:#fff;">
+                <option value="" ${trVal === '' ? 'selected' : ''}>-- Select --</option>
+                <option value="No" ${trVal === 'No' ? 'selected' : ''}>No</option>
+                <option value="Yes" ${trVal === 'Yes' ? 'selected' : ''}>Yes</option>
+              </select>
+            </div>
+          </div>`;
+      } else if (stepKey === 'PO4') {
+        stepFieldsHtml = `
+          <div class="field-grid" style="margin-bottom:8px;">
+            <div class="field">
+              <label style="font-size:11.5px; font-weight:600; color:var(--ink-muted); display:block; margin-bottom:3px;">Driver Status / Location</label>
+              <input type="text" id="adm-po4-driverStatus" value="${escapeHtml(st.driverStatus || '')}" style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; box-sizing:border-box;">
+            </div>
+            <div class="field">
+              <label style="font-size:11.5px; font-weight:600; color:var(--ink-muted); display:block; margin-bottom:3px;">Lead Time</label>
+              <input type="text" id="adm-po4-leadTime" value="${escapeHtml(st.leadTime || '')}" placeholder="e.g. 2 days" style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; box-sizing:border-box;">
+            </div>
+          </div>`;
+      } else if (stepKey === 'PO5') {
+        const itemsHtml = (o.items || []).map(it => {
+          const val = (it.invoiceQty !== null && it.invoiceQty !== undefined) ? it.invoiceQty : '';
+          return `
+            <div class="inv-row" style="margin-bottom:6px;">
+              <div class="inv-info">
+                <div class="inv-name">${escapeHtml(it.product)}</div>
+                <span class="field-hint">Order qty: <b>${it.orderQty} ${it.unit}</b></span>
+              </div>
+              <div class="inv-input-wrap">
+                <input type="number" id="adm-po5-inv-${it.id}" value="${escapeHtml(String(val))}" step="0.01" placeholder="Invoice qty">
+                <span class="mono" style="font-size:12px; color:var(--ink-muted);">${it.unit}</span>
+              </div>
+            </div>`;
+        }).join('');
+        const costEditor = (f, lbl) => {
+          const raw = (st[f] !== undefined && st[f] !== '') ? st[f] : ((o.steps.PO3 && o.steps.PO3[f] !== undefined) ? o.steps.PO3[f] : '');
+          const sVal = raw !== undefined && raw !== null ? String(raw).trim() : '';
+          const mode = !sVal ? '' : ((sVal.toLowerCase() === 'nil' || Number(sVal) === 0) ? 'Nil' : 'Amount');
+          const amt = mode === 'Amount' ? sVal : '';
+          return `
+            <div class="field">
+              <label style="font-size:11.5px; font-weight:600; color:var(--ink-muted); display:block; margin-bottom:3px;">${lbl}</label>
+              <div style="display:flex; gap:6px;">
+                <select id="adm-po5-sel-${f}" onchange="adminToggleCostAmount('${f}')" style="width:110px; padding:7px; border:1px solid var(--border-strong); border-radius:6px; background:#fff;">
+                  <option value="" ${mode === '' ? 'selected' : ''}>--</option>
+                  <option value="Nil" ${mode === 'Nil' ? 'selected' : ''}>Nil</option>
+                  <option value="Amount" ${mode === 'Amount' ? 'selected' : ''}>Amount</option>
+                </select>
+                <input type="number" id="adm-po5-amt-${f}" step="0.01" min="0.01" value="${escapeHtml(amt)}" placeholder="Amount" style="flex:1; padding:7px; border:1px solid var(--border-strong); border-radius:6px; display:${mode === 'Amount' ? 'block' : 'none'};">
+              </div>
+            </div>`;
+        };
+        stepFieldsHtml = `
+          <div style="margin-bottom:10px;">
+            <div style="font-size:11px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; margin-bottom:6px;">Invoice Qty (Item-wise)</div>
+            ${itemsHtml}
+            <div class="field-grid" style="margin-top:8px;">
+              ${costEditor('insurance', 'Insurance')}
+              ${costEditor('freight', 'Freight')}
+            </div>
+          </div>`;
+      } else if (stepKey === 'PO6') {
+        const ewayVal = st.ewayBillNumber || (o.steps.PO5 && o.steps.PO5.ewayBillNumber) || '';
+        const delivVal = st.deliveryConfirmationDate || (o.steps.PO5 && o.steps.PO5.deliveryConfirmationDate) || '';
+        stepFieldsHtml = `
+          <div class="field-grid" style="margin-bottom:8px;">
+            <div class="field">
+              <label style="font-size:11.5px; font-weight:600; color:var(--ink-muted); display:block; margin-bottom:3px;">E-Way Bill No. (12 digits)</label>
+              <input type="text" id="adm-po6-eway" maxlength="12" inputmode="numeric" value="${escapeHtml(ewayVal)}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; box-sizing:border-box; font-family:'JetBrains Mono',monospace;">
+            </div>
+            <div class="field">
+              <label style="font-size:11.5px; font-weight:600; color:var(--ink-muted); display:block; margin-bottom:3px;">Confirmation of Delivery Date</label>
+              <input type="date" id="adm-po6-delivDate" value="${escapeHtml(delivVal)}" style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; box-sizing:border-box;">
+            </div>
+          </div>`;
+      }
+
+      let backdrop = document.getElementById('adminStepModalBackdrop');
+      if (!backdrop) {
+        backdrop = document.createElement('div');
+        backdrop.id = 'adminStepModalBackdrop';
+        backdrop.className = 'custom-modal-backdrop';
+        document.body.appendChild(backdrop);
+      }
+
+      backdrop.innerHTML = `
+        <div class="custom-modal-card" id="adminStepModalCard" data-order-id="${escapeHtml(orderId)}" data-step-key="${escapeHtml(stepKey)}" style="max-width:580px; max-height:90vh; overflow-y:auto;" onclick="event.stopPropagation()">
+          <button type="button" class="custom-modal-close" onclick="closeAdminStepModal()" title="Close">&times;</button>
+          <div class="custom-modal-head">
+            <div class="custom-modal-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+              </svg>
+            </div>
+            <div>
+              <div class="custom-modal-title">Modify ${escapeHtml(stepKey)} &middot; ${escapeHtml(stepDef.label)}</div>
+              <div class="custom-modal-sub"><b class="mono" style="color:var(--ink);">${escapeHtml(o.id)}</b> &middot; ${escapeHtml(o.mill)} &middot; Doer: ${escapeHtml(stepDef.doerName)}</div>
+            </div>
+          </div>
+
+          <div class="custom-modal-body" style="margin-bottom:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 12px; background:#F8FAF6; border:1px solid var(--border); border-radius:8px; margin-bottom:12px;">
+              <div style="flex:1; min-width:180px;">
+                <label style="font-size:11px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; display:block; margin-bottom:4px;">Step Status</label>
+                <select id="adm-status" style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; background:#fff; font-weight:600;">
+                  <option value="pending" ${curStatus === 'pending' ? 'selected' : ''}>Pending (Show on Doer UI)</option>
+                  <option value="done" ${curStatus === 'done' ? 'selected' : ''}>Done (Completed)</option>
+                  <option value="skipped" ${curStatus === 'skipped' ? 'selected' : ''}>Skipped (Not Applicable)</option>
+                </select>
+              </div>
+              <button type="button" class="btn ghost small" style="color:var(--warn); border-color:var(--warn); margin-top:16px;" onclick="adminSetPendingInModal()">&#8634; Reopen as Pending</button>
+            </div>
+
+            <div class="field-grid" style="margin-bottom:10px;">
+              <div class="field">
+                <label style="font-size:11.5px; font-weight:600; color:var(--ink-muted); display:block; margin-bottom:3px;">Planned Date &amp; Time</label>
+                <input type="datetime-local" id="adm-planned" value="${toLocalDatetimeInput(st.planned)}" style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; box-sizing:border-box;">
+              </div>
+              <div class="field">
+                <label style="font-size:11.5px; font-weight:600; color:var(--ink-muted); display:block; margin-bottom:3px;">Done (Actual) Date &amp; Time</label>
+                <input type="datetime-local" id="adm-actual" value="${toLocalDatetimeInput(st.actual)}" style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; box-sizing:border-box;">
+              </div>
+            </div>
+
+            ${stepFieldsHtml}
+
+            <div style="margin-top:8px;">
+              <div style="font-size:11px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; margin-bottom:6px;">Documents</div>
+              <div id="admDocsContainer"></div>
+            </div>
+          </div>
+
+          <div class="custom-modal-actions">
+            <button type="button" class="btn ghost small" onclick="closeAdminStepModal()">Cancel</button>
+            <button type="button" class="btn small" id="admStepSaveBtn" onclick="saveAdminStepModal('${escapeHtml(orderId)}','${escapeHtml(stepKey)}')">Save Changes</button>
+          </div>
+        </div>
+      `;
+
+      backdrop.onclick = closeAdminStepModal;
+      renderAdminModalDocs(orderId, stepKey);
+
+      requestAnimationFrame(() => {
+        backdrop.classList.add('modal-open');
+      });
+    }
+
+    function closeAdminStepModal() {
+      const backdrop = document.getElementById('adminStepModalBackdrop');
+      if (backdrop) {
+        backdrop.classList.remove('modal-open');
+        setTimeout(() => { if (backdrop.parentNode) backdrop.remove(); }, 220);
+      }
+      adminModalDocState = {};
+      adminModalUploads = {};
+    }
+
+    async function saveAdminStepModal(orderId, stepKey) {
+      if (!isCurrentUserAdmin()) return;
+      const o = orders.find(x => x.id === orderId);
+      if (!o) return;
+      const stepDef = STEPS.find(s => s.key === stepKey);
+      if (!o.steps) o.steps = {};
+      if (!o.steps[stepKey]) o.steps[stepKey] = {};
+      const st = o.steps[stepKey];
+
+      const newStatus = document.getElementById('adm-status').value;
+      const newPlanned = fromLocalDatetimeInput(document.getElementById('adm-planned').value);
+      const newActual = fromLocalDatetimeInput(document.getElementById('adm-actual').value);
+
+      if (stepKey === 'PO1') {
+        const remEl = document.getElementById('adm-po1-remarks');
+        if (remEl) o.remarks = remEl.value.trim();
+      } else if (stepKey === 'PO3') {
+        const drv = (document.getElementById('adm-po3-driverNumber').value || '').trim();
+        if (drv && !/^\d{10}$/.test(drv)) {
+          toast.warn('Driver mobile number must be exactly 10 digits (or leave blank).', 'Invalid Phone Number');
+          return;
+        }
+        const prevTransfer = st.transferStatus;
+        ['vehicleNumber', 'driverNumber', 'transporterName', 'invoiceNumber', 'invoiceDate', 'invoiceCreditDays', 'invoiceAmount', 'transferStatus'].forEach(f => {
+          const el = document.getElementById(`adm-po3-${f}`);
+          if (!el) return;
+          const v = el.value.trim();
+          if (v === '') {
+            delete st[f];
+          } else {
+            st[f] = ['invoiceCreditDays', 'invoiceAmount'].includes(f) ? parseFloat(v) : v;
+          }
+        });
+        if (prevTransfer === 'Yes' && st.transferStatus !== 'Yes') {
+          ['PO4', 'PO6', 'PO7', 'PO8'].forEach(k => {
+            if (o.steps[k] && o.steps[k].status === 'skipped') {
+              o.steps[k].status = 'pending';
+              o.steps[k].actual = null;
+              if (!o.steps[k].planned) {
+                const sMeta = STEPS.find(x => x.key === k);
+                o.steps[k].planned = (o.createdAt || Date.now()) + (sMeta ? sMeta.hours : 72) * 3600 * 1000;
+              }
+            }
+          });
+        }
+      } else if (stepKey === 'PO4') {
+        const ds = document.getElementById('adm-po4-driverStatus').value.trim();
+        const lt = document.getElementById('adm-po4-leadTime').value.trim();
+        if (ds) st.driverStatus = ds; else delete st.driverStatus;
+        if (lt) st.leadTime = lt; else delete st.leadTime;
+      } else if (stepKey === 'PO5') {
+        for (const f of ['insurance', 'freight']) {
+          const sel = document.getElementById(`adm-po5-sel-${f}`);
+          const inp = document.getElementById(`adm-po5-amt-${f}`);
+          const lbl = f === 'insurance' ? 'Insurance' : 'Freight';
+          if (sel && sel.value === 'Nil') {
+            st[f] = 'Nil';
+            if (o.steps.PO3) o.steps.PO3[f] = 'Nil';
+          } else if (sel && sel.value === 'Amount') {
+            const num = parseFloat((inp && inp.value || '').trim());
+            if (isNaN(num) || num <= 0) {
+              toast.warn(`0 is not allowed for ${lbl}. Enter an amount > 0 or select Nil.`, `Invalid ${lbl}`);
+              return;
+            }
+            st[f] = num;
+            if (o.steps.PO3) o.steps.PO3[f] = num;
+          } else {
+            delete st[f];
+          }
+        }
+        (o.items || []).forEach(it => {
+          const el = document.getElementById(`adm-po5-inv-${it.id}`);
+          if (!el) return;
+          const v = el.value.trim();
+          it.invoiceQty = v === '' ? null : parseFloat(v);
+        });
+      } else if (stepKey === 'PO6') {
+        const eway = (document.getElementById('adm-po6-eway').value || '').trim();
+        if (eway && !/^\d{12}$/.test(eway)) {
+          toast.warn('E-Way Bill Number must be exactly 12 digits (or leave blank).', 'Invalid E-Way Bill No.');
+          return;
+        }
+        const delivDate = (document.getElementById('adm-po6-delivDate').value || '').trim();
+        st.ewayBillNumber = eway;
+        if (o.steps.PO5) o.steps.PO5.ewayBillNumber = eway;
+        st.deliveryConfirmationDate = delivDate;
+        if (o.steps.PO5) o.steps.PO5.deliveryConfirmationDate = delivDate;
+      }
+
+      const saveBtn = document.getElementById('admStepSaveBtn');
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
+
+      try {
+        // Upload new files picked in modal and merge with kept existing files
+        const nextDocs = {};
+        const labels = Object.keys(adminModalDocState);
+        for (const label of labels) {
+          const kept = (adminModalDocState[label] || []).slice();
+          const toUpload = adminModalUploads[label] || [];
+          for (let fi = 0; fi < toUpload.length; fi++) {
+            const f = toUpload[fi];
+            const res = await backendUploadDoc(orderId, stepKey, label, f.name, f.dataUrl.split(';')[0].split(':')[1], f.dataUrl, kept.length + fi);
+            kept.push({ name: f.name, url: res.url || null });
+          }
+          if (kept.length) {
+            nextDocs[label] = { name: kept[0].name, url: kept[0].url, files: kept };
+          }
+        }
+        if (Object.keys(nextDocs).length) st.docs = nextDocs;
+        else delete st.docs;
+
+        st.status = newStatus;
+        st.planned = newPlanned;
+        if (newStatus === 'pending') {
+          st.actual = null;
+          st.reopenedByAdmin = true;
+          if (!st.planned && stepDef) {
+            st.planned = (o.createdAt || Date.now()) + stepDef.hours * 3600 * 1000;
+          }
+        } else if (newStatus === 'done') {
+          st.actual = newActual || st.actual || Date.now();
+          delete st.reopenedByAdmin;
+        } else {
+          st.actual = null;
+          delete st.reopenedByAdmin;
+        }
+        if (stepKey === 'PO8') st.isCheckBill = true;
+
+        const saved = await saveOrder(o);
+        if (!saved) {
+          toast.error('Could not save changes to server. Please check connection.', 'Save Error');
+          if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Changes'; }
+          return;
+        }
+        closeAdminStepModal();
+        toast.success(`${o.id}: ${stepKey} (${stepDef ? stepDef.label : ''}) updated.`, 'Step Modified');
+        render(true);
+      } catch (e) {
+        console.error('Admin modify save failed', e);
+        toast.error('Upload or save failed. Please try again.', 'Error');
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Changes'; }
+      }
     }
 
 
