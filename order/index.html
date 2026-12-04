@@ -721,6 +721,7 @@ function populateSalesPersons(list){
 }
 
 var _captchaId = '';
+var _captchaToken = '';
 var _captchaVerifiedOnce = false;
 var _captchaOnSuccess = null;
 
@@ -744,13 +745,11 @@ function getClientFingerprint(){
   }
 }
 function getCaptchaToken(){
-  try{ return sessionStorage.getItem('sp_order_captcha_token') || ''; }catch(e){ return ''; }
+  return _captchaToken || '';
 }
 function setCaptchaToken(tok){
-  try{
-    if(tok) sessionStorage.setItem('sp_order_captcha_token', tok);
-    else sessionStorage.removeItem('sp_order_captcha_token');
-  }catch(e){}
+  _captchaToken = tok ? String(tok).trim() : '';
+  try{ sessionStorage.removeItem('sp_order_captcha_token'); }catch(e){}
 }
 function withCaptchaToken(url){
   var tok = getCaptchaToken();
@@ -758,12 +757,15 @@ function withCaptchaToken(url){
   var sep = url.indexOf('?') === -1 ? '?' : '&';
   return url + sep + 'captchaToken=' + encodeURIComponent(tok) + '&fp=' + encodeURIComponent(getClientFingerprint());
 }
-function refreshCaptcha(){
+function refreshCaptcha(customMsg){
   var box = document.getElementById('captchaSvgBox');
   var msg = document.getElementById('captchaMsg');
   var inp = document.getElementById('captchaInput');
   if(box) box.innerHTML = '<span style="font-size:12px;color:var(--c-muted);">Loading...</span>';
-  if(msg){ msg.textContent = ''; msg.style.color = 'var(--c-muted)'; }
+  if(msg){
+    msg.textContent = customMsg ? String(customMsg) : '';
+    msg.style.color = customMsg ? 'var(--c-danger)' : 'var(--c-muted)';
+  }
   if(inp) inp.value = '';
   _captchaId = '';
   fetch(WEB_APP_URL + '?action=getCaptcha&_=' + Date.now())
@@ -789,11 +791,11 @@ function refreshCaptcha(){
       }
     });
 }
-function openCaptchaGate(onSuccess){
+function openCaptchaGate(onSuccess, customMsg){
   _captchaOnSuccess = onSuccess || null;
   var ov = document.getElementById('captchaGateOverlay');
   if(ov) ov.classList.remove('hd');
-  refreshCaptcha();
+  refreshCaptcha(customMsg);
 }
 function closeCaptchaGate(){
   var ov = document.getElementById('captchaGateOverlay');
@@ -861,11 +863,13 @@ window.addEventListener('DOMContentLoaded',function(){
   var today=new Date().toISOString().split('T')[0];
   document.getElementById('oDate').value=today;
   document.getElementById('dDate').min=today;
-  if(getCaptchaToken()){
-    initFormAfterCaptcha();
-  } else {
-    openCaptchaGate(function(){ initFormAfterCaptcha(); });
-  }
+  try{
+    sessionStorage.removeItem('sp_order_captcha_token');
+    sessionStorage.removeItem(INITIAL_DATA_CACHE_KEY);
+    localStorage.removeItem(INITIAL_DATA_CACHE_KEY);
+  }catch(e){}
+  _captchaToken = '';
+  openCaptchaGate(function(){ initFormAfterCaptcha(); });
 });
 
 function loadLogo(){
@@ -961,7 +965,8 @@ function fetchJsonRetry(url,options,attempts,delayMs){
   }).then(function(data){
     if(data && data.requireCaptcha){
       setCaptchaToken('');
-      openCaptchaGate(function(){ lw(); gfn(); });
+      var reopenCb = _captchaVerifiedOnce ? null : function(){ initFormAfterCaptcha(); };
+      openCaptchaGate(reopenCb, data.message || '');
       var err = new Error('CAPTCHA verification required');
       err.noRetry = true;
       throw err;
@@ -1040,25 +1045,7 @@ function saveFirmCreditOverride(firmName, creditDaysVal, termsVal){
   // 1. Update in-memory window._firmData for matchedFirm only
   matchedFirm.creditDays = cdStr;
 
-  // 2. Update cached initial data (sessionStorage only)
-  try{
-    var rawCache = sessionStorage.getItem(INITIAL_DATA_CACHE_KEY);
-    if(rawCache){
-      var parsedCache = JSON.parse(rawCache);
-      if(parsedCache && parsedCache.data && Array.isArray(parsedCache.data.firms)){
-        parsedCache.data.firms.forEach(function(cf){
-          var cName = (Array.isArray(cf) ? cf[0] : cf.name) || '';
-          if(String(cName).trim().toLowerCase() === norm){
-            if(Array.isArray(cf)) cf[2] = cdStr;
-            else cf.creditDays = cdStr;
-          }
-        });
-        sessionStorage.setItem(INITIAL_DATA_CACHE_KEY, JSON.stringify(parsedCache));
-      }
-    }
-  }catch(e){}
-
-  // 3. Notify backend asynchronously
+  // 2. Notify backend asynchronously
   try{
     fetch(WEB_APP_URL, {
       method: 'POST',
@@ -1076,41 +1063,71 @@ function saveFirmCreditOverride(firmName, creditDaysVal, termsVal){
   updateCreditDaysUIBadge(matchedFirm.name, cdStr, termsVal, true);
 }
 
-function applyInitialData(data){
+window._firmSearchOnly = false;
+var _firmSearchCache = {};
+var _firmSearchTimer = null;
+var _firmSearchSeq = 0;
+var _firmDetailsInFlight = {};
+
+function upsertFirmRecord(f){
+  if(!f) return null;
+  var nameVal = Array.isArray(f) ? (f[0] ? String(f[0]).trim() : '') : (f.name ? String(f.name).trim() : '');
+  if(!nameVal) return null;
+  var gstVal = Array.isArray(f) ? (f[1] ? String(f[1]).trim() : '') : (f.gst ? String(f.gst).trim() : '');
+  var rawCd = Array.isArray(f) ? f[2] : (f.creditDays !== undefined ? f.creditDays : (f.credit_days !== undefined ? f.credit_days : (f.days !== undefined ? f.days : (f.cDays !== undefined ? f.cDays : (f.credit !== undefined ? f.credit : '')))));
+  var cdVal = rawCd !== undefined && rawCd !== null ? String(rawCd).trim() : '';
+
   var overrides = getFirmCreditOverrides();
-  window._firmData = (data.firms || []).map(function(f){
-    if(!f) return { name: '', gst: '', creditDays: '' };
-    var nameVal = '';
-    var gstVal = '';
-    var cdVal = '';
-    if(Array.isArray(f)){
-      nameVal = f[0] ? String(f[0]).trim() : '';
-      gstVal = f[1] ? String(f[1]).trim() : '';
-      cdVal = f[2] !== undefined ? String(f[2]).trim() : '';
-    } else {
-      nameVal = f.name ? String(f.name).trim() : '';
-      gstVal = f.gst ? String(f.gst).trim() : '';
-      var cd = f.creditDays !== undefined ? f.creditDays : (f.credit_days !== undefined ? f.credit_days : (f.days !== undefined ? f.days : (f.cDays !== undefined ? f.cDays : (f.credit !== undefined ? f.credit : ''))));
-      cdVal = cd !== undefined && cd !== null ? String(cd).trim() : '';
-    }
+  var norm = nameVal.toLowerCase();
+  if((cdVal === '' || cdVal === undefined) && overrides[norm] !== undefined && overrides[norm].creditDays !== undefined){
+    cdVal = overrides[norm].creditDays;
+  }
 
-    // Master data from WMS_Firms is primary:
-    // If master has creditDays (from Column C), keep it!
-    // Only if master has no creditDays (empty string) AND an override exists, use override.
-    var norm = nameVal.trim().toLowerCase();
-    if((cdVal === '' || cdVal === undefined) && overrides[norm] !== undefined && overrides[norm].creditDays !== undefined){
-      cdVal = overrides[norm].creditDays;
-    }
+  var rec = { name: nameVal, gst: gstVal, creditDays: cdVal };
+  window._firmData = window._firmData || [];
+  var idx = window._firmData.findIndex(function(x){ return (x.name || '').trim().toLowerCase() === norm; });
+  if(idx !== -1){
+    if(!rec.gst && window._firmData[idx].gst) rec.gst = window._firmData[idx].gst;
+    if(rec.creditDays === '' && window._firmData[idx].creditDays !== '') rec.creditDays = window._firmData[idx].creditDays;
+    window._firmData[idx] = rec;
+  } else {
+    window._firmData.push(rec);
+  }
+  return rec;
+}
 
-    return {
-      name: nameVal,
-      gst: gstVal,
-      creditDays: cdVal
-    };
-  });
+function fetchFirmDetailsFromServer(firmName){
+  var q = (firmName || '').trim();
+  if(!q) return Promise.resolve(null);
+  var norm = q.toLowerCase();
+  var existing = (window._firmData || []).find(function(f){ return (f.name || '').trim().toLowerCase() === norm; });
+  if(existing) return Promise.resolve(existing);
+  if(_firmDetailsInFlight[norm]) return _firmDetailsInFlight[norm];
 
-  // STRICT: Only firms present in WMS_Firms master sheet are allowed.
-  // Overrides can only apply to existing master firms, never create new ones.
+  var p = fetchJsonRetry(WEB_APP_URL + '?action=getFirmDetails&firmName=' + encodeURIComponent(q), null, 2, 300)
+    .then(function(res){
+      delete _firmDetailsInFlight[norm];
+      if(res && res.found && res.firm){
+        return upsertFirmRecord(res.firm);
+      }
+      return null;
+    })
+    .catch(function(err){
+      delete _firmDetailsInFlight[norm];
+      return null;
+    });
+  _firmDetailsInFlight[norm] = p;
+  return p;
+}
+
+function applyInitialData(data){
+  window._firmSearchOnly = !!data.firmSearchOnly;
+  if(Array.isArray(data.firms) && data.firms.length){
+    window._firmData = [];
+    data.firms.forEach(upsertFirmRecord);
+  } else if(!window._firmSearchOnly){
+    window._firmData = window._firmData || [];
+  }
 
   window._firmDataLoaded = true;
   var existingFirm = document.getElementById('firmName').value;
@@ -1141,21 +1158,16 @@ function applyInitialData(data){
 function loadCachedInitialData(){
   try{
     localStorage.removeItem(INITIAL_DATA_CACHE_KEY);
-    var raw=sessionStorage.getItem(INITIAL_DATA_CACHE_KEY);
-    if(!raw)return false;
-    var cached=JSON.parse(raw);
-    if(!cached||!cached.data)return false;
-    applyInitialData(cached.data);
-    return true;
-  }catch(e){return false;}
+    sessionStorage.removeItem(INITIAL_DATA_CACHE_KEY);
+  }catch(e){}
+  return false;
 }
 
 function lw(){
-  var hadCache=loadCachedInitialData();
-  fetchJsonRetry(WEB_APP_URL + '?action=getInitialData',null,hadCache?2:3,400)
+  loadCachedInitialData();
+  fetchJsonRetry(WEB_APP_URL + '?action=getInitialData',null,3,400)
     .then(function(data) {
       applyInitialData(data);
-      try{sessionStorage.setItem(INITIAL_DATA_CACHE_KEY,JSON.stringify({data:data,ts:Date.now()}));}catch(e){}
     })
     .catch(function(err) { console.error('Data load error:', err); });
 }
@@ -1233,29 +1245,86 @@ function hideFirmDD(){
     if(dd)dd.classList.remove('show');
   },150);
 }
+function renderFirmDropdownList(names, q){
+  var dd=document.getElementById('firmDD');
+  if(!dd)return;
+  var html=names.length
+    ? names.map(function(n){return '<div class="fdi" onmousedown="selectFirm(\''+escHtml(n).replace(/'/g,"\\'")+'\')">'+escHtml(n)+'</div>';}).join('')
+    : (q?'<div class="fdi-empty">No matching firm</div>':'');
+  dd.innerHTML=html;
+  dd.classList.add('show');
+}
 function selectFirm(name){
   var inp=document.getElementById('firmName');
   inp.value=name;
   hideFirmDD();
+  if(window._firmSearchOnly){
+    var existing=(window._firmData||[]).find(function(f){return (f.name||'').trim().toLowerCase()===name.trim().toLowerCase();});
+    if(existing){
+      autoFillGST(existing.name);
+      return;
+    }
+    var gstField=document.getElementById('gstNo');
+    if(gstField) gstField.value='Loading...';
+    fetchFirmDetailsFromServer(name).then(function(firm){
+      var cur=(document.getElementById('firmName').value||'').trim().toLowerCase();
+      if(firm && cur===firm.name.trim().toLowerCase()){
+        autoFillGST(firm.name);
+      } else if(cur===name.trim().toLowerCase()){
+        autoFillGST('');
+      }
+    });
+    return;
+  }
   autoFillGST(name);
 }
 function onFirmInput(val){
   var dd=document.getElementById('firmDD');
   if(!dd)return;
   if(!window._firmDataLoaded){
-    dd.innerHTML='<div class="fdi-empty">Firm list load ho rahi hai, thoda ruko... <span class="fdi-retry" onmousedown="retryFirmLoad(event)">Retry</span></div>';
+    dd.innerHTML='<div class="fdi-empty">Form load ho raha hai, thoda ruko... <span class="fdi-retry" onmousedown="retryFirmLoad(event)">Retry</span></div>';
     dd.classList.add('show');
     return;
   }
-  var firms=window._firmData||[];
   var q=(val||'').trim().toLowerCase();
+  if(window._firmSearchOnly){
+    if(_firmSearchTimer){ clearTimeout(_firmSearchTimer); _firmSearchTimer=null; }
+    if(q.length < 2){
+      dd.innerHTML='<div class="fdi-empty">Firm search karne ke liye kam se kam 2 akshar type karein...</div>';
+      dd.classList.add('show');
+      return;
+    }
+    var exactLocal=(window._firmData||[]).find(function(f){return (f.name||'').trim().toLowerCase()===q;});
+    if(exactLocal) autoFillGST(exactLocal.name);
+
+    if(_firmSearchCache[q]){
+      renderFirmDropdownList(_firmSearchCache[q], q);
+      return;
+    }
+    dd.innerHTML='<div class="fdi-empty">Searching firms...</div>';
+    dd.classList.add('show');
+    var seq=++_firmSearchSeq;
+    _firmSearchTimer=setTimeout(function(){
+      fetchJsonRetry(WEB_APP_URL + '?action=searchFirms&q=' + encodeURIComponent(q), null, 2, 300)
+        .then(function(res){
+          if(seq!==_firmSearchSeq)return;
+          var list=(res && Array.isArray(res.matches)) ? res.matches : [];
+          _firmSearchCache[q]=list;
+          renderFirmDropdownList(list, q);
+        })
+        .catch(function(){
+          if(seq!==_firmSearchSeq)return;
+          dd.innerHTML='<div class="fdi-empty">Search error — dubara type karein.</div>';
+          dd.classList.add('show');
+        });
+    }, 220);
+    return;
+  }
+
+  var firms=window._firmData||[];
   var matches=q?firms.filter(function(f){return f.name.toLowerCase().indexOf(q)!==-1;}):firms;
-  matches=matches.slice(0,50);
-  var html=matches.length
-    ? matches.map(function(f){return '<div class="fdi" onmousedown="selectFirm(\''+escHtml(f.name).replace(/'/g,"\\'")+'\')">'+escHtml(f.name)+'</div>';}).join('')
-    : (q?'<div class="fdi-empty">No matching firm</div>':'');
-  dd.innerHTML=html;
-  dd.classList.add('show');
+  matches=matches.slice(0,50).map(function(f){return f.name;});
+  renderFirmDropdownList(matches, q);
 
   if(q){
     var exact=firms.find(function(f){return (f.name||'').trim().toLowerCase()===q;});
@@ -1328,25 +1397,41 @@ function validateFirmOnBlur(){
     autoFillGST('');
     return;
   }
+  var norm = val.toLowerCase();
   var firms = window._firmData || [];
   var match = firms.find(function(f){
-    return (f.name || '').trim().toLowerCase() === val.toLowerCase();
+    return (f.name || '').trim().toLowerCase() === norm;
   });
   if(match){
     inp.value = match.name;
     autoFillGST(match.name);
-  } else {
-    var subMatches = firms.filter(function(f){
-      return (f.name || '').trim().toLowerCase().indexOf(val.toLowerCase()) !== -1;
+    return;
+  }
+  if(window._firmSearchOnly){
+    fetchFirmDetailsFromServer(val).then(function(firm){
+      var cur = (inp.value || '').trim().toLowerCase();
+      if(cur !== norm) return;
+      if(firm){
+        inp.value = firm.name;
+        autoFillGST(firm.name);
+      } else {
+        inp.value = '';
+        autoFillGST('');
+        showCustomAlert('Firm List Me Nahi Hai', 'Aapne jo firm type ki hai wo master list me nahi mili.<br><br><strong>Kripya dropdown list me se hi firm select karein.</strong> Bina list wali firm na add hogi, na save hogi.');
+      }
     });
-    if(subMatches.length === 1){
-      inp.value = subMatches[0].name;
-      autoFillGST(subMatches[0].name);
-    } else {
-      inp.value = '';
-      autoFillGST('');
-      showCustomAlert('Firm List Me Nahi Hai', 'Aapne jo firm type ki hai wo master list me nahi mili.<br><br><strong>Kripya dropdown list me se hi firm select karein.</strong> Bina list wali firm na add hogi, na save hogi.');
-    }
+    return;
+  }
+  var subMatches = firms.filter(function(f){
+    return (f.name || '').trim().toLowerCase().indexOf(norm) !== -1;
+  });
+  if(subMatches.length === 1){
+    inp.value = subMatches[0].name;
+    autoFillGST(subMatches[0].name);
+  } else {
+    inp.value = '';
+    autoFillGST('');
+    showCustomAlert('Firm List Me Nahi Hai', 'Aapne jo firm type ki hai wo master list me nahi mili.<br><br><strong>Kripya dropdown list me se hi firm select karein.</strong> Bina list wali firm na add ho sakti hai, na save hogi.');
   }
 }
 
@@ -1548,6 +1633,9 @@ function populateFormForModify(o){
   document.getElementById('fnoDisp').textContent=FN+' (MODIFYING'+(MODIFY_ROW_NUMBER ? ' - ROW '+MODIFY_ROW_NUMBER : '')+')';
   document.getElementById('modCancelBtn').classList.remove('hd');
 
+  if(o.firmName){
+    upsertFirmRecord({ name: o.firmName, gst: o.gstNo || '', creditDays: o.creditDays || '' });
+  }
   document.getElementById('firmName').value=o.firmName||'';
   document.getElementById('gstNo').value=o.gstNo||'';
   if(o.gstNo){
@@ -1927,6 +2015,9 @@ async function sub(e){
   var rawFirmVal=(document.getElementById('firmName').value||'').trim();
   var firms=window._firmData||[];
   var matchedMasterFirm=firms.find(function(f){return (f.name||'').trim().toLowerCase()===rawFirmVal.toLowerCase();});
+  if(!matchedMasterFirm && window._firmSearchOnly && rawFirmVal){
+    matchedMasterFirm = await fetchFirmDetailsFromServer(rawFirmVal);
+  }
   if(!matchedMasterFirm){
     sMsg.className='sm er';
     sMsg.textContent='Firm master list me nahi mili! Kripya list se hi select karein.';
