@@ -286,7 +286,7 @@ body{font-family:'DM Sans','Segoe UI',sans-serif;background:linear-gradient(170d
         <div class="cap-svg-box" id="captchaSvgBox"><span style="font-size:12px;color:var(--c-muted);">Loading CAPTCHA...</span></div>
         <button type="button" class="cap-ref-btn" id="captchaRefreshBtn" onclick="refreshCaptcha()" title="New Code">&#8635;</button>
       </div>
-      <input type="text" id="captchaInput" class="cap-inp" maxlength="5" autocomplete="off" placeholder="CODE DAALEIN" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')" onkeydown="if(event.key==='Enter'){event.preventDefault();submitCaptcha();}">
+      <input type="text" id="captchaInput" class="cap-inp" maxlength="5" autocomplete="off" placeholder="Enter CAPTCHA" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')" onkeydown="if(event.key==='Enter'){event.preventDefault();submitCaptcha();}">
       <div class="cap-msg" id="captchaMsg"></div>
       <button type="button" class="cap-btn" id="captchaVerifyBtn" onclick="submitCaptcha()">Verify &amp; Open Form</button>
     </div>
