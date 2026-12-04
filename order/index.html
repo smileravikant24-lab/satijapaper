@@ -250,9 +250,48 @@ body{font-family:'DM Sans','Segoe UI',sans-serif;background:linear-gradient(170d
 .ty-line1 .hand{font-size:22px;margin:0 6px}
 .ty-line2{font-size:13px;font-weight:300;color:rgba(255,255,255,.75);margin-bottom:6px;font-style:italic;letter-spacing:.8px}
 .ty-line3{font-size:15px;font-weight:700;color:var(--c-accent-light);letter-spacing:.3px}
+#captchaGateOverlay{position:fixed;inset:0;z-index:99999;background:rgba(14,58,24,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:18px}
+#captchaGateOverlay.hd{display:none}
+.cap-card{background:#fff;border-radius:16px;border:1px solid var(--c-border);box-shadow:0 24px 60px rgba(0,0,0,.35);max-width:410px;width:100%;overflow:hidden;animation:modalIn .22s ease}
+.cap-head{background:linear-gradient(135deg,var(--c-primary-dark),var(--c-primary));color:#fff;padding:18px 22px;display:flex;align-items:center;gap:12px}
+.cap-head-ico{width:38px;height:38px;border-radius:10px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.cap-body{padding:20px 22px}
+.cap-svg-row{display:flex;align-items:center;gap:10px;margin:12px 0}
+.cap-svg-box{flex:1;min-height:66px;border:1px solid var(--c-border);border-radius:10px;background:#f3f7ef;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
+.cap-ref-btn{height:64px;padding:0 14px;border:1px solid var(--c-border);border-radius:10px;background:var(--c-surface-alt);color:var(--c-primary-dark);font-weight:700;font-size:18px;cursor:pointer;transition:all .15s}
+.cap-ref-btn:hover{background:#e3ece0}
+.cap-inp{width:100%;padding:12px 14px;border:1.5px solid var(--c-border);border-radius:9px;font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:700;letter-spacing:.28em;text-align:center;text-transform:uppercase;color:var(--c-primary-dark);background:#fafdf7}
+.cap-inp:focus{outline:none;border-color:var(--c-primary);background:#fff;box-shadow:0 0 0 3px rgba(26,92,42,.15)}
+.cap-msg{min-height:18px;font-size:12.5px;font-weight:600;margin-top:8px;text-align:center}
+.cap-btn{width:100%;margin-top:12px;padding:12px 18px;border:none;border-radius:9px;background:var(--c-primary);color:#fff;font-size:14.5px;font-weight:700;cursor:pointer;font-family:inherit;transition:opacity .15s}
+.cap-btn:hover{opacity:.92}
+.cap-btn:disabled{opacity:.6;cursor:not-allowed}
 </style>
 </head>
 <body>
+<div id="captchaGateOverlay" class="hd">
+  <div class="cap-card">
+    <div class="cap-head">
+      <div class="cap-head-ico">&#128274;</div>
+      <div>
+        <div style="font-size:15.5px;font-weight:700;letter-spacing:.2px;">Security Verification</div>
+        <div style="font-size:12px;opacity:.85;margin-top:2px;">Satija Paper Order Form &middot; Data Protection</div>
+      </div>
+    </div>
+    <div class="cap-body">
+      <div style="font-size:13px;color:var(--c-muted);line-height:1.45;">
+        Order Form kholne aur data surakshit rakhne ke liye neeche diya gaya code daalein:
+      </div>
+      <div class="cap-svg-row">
+        <div class="cap-svg-box" id="captchaSvgBox"><span style="font-size:12px;color:var(--c-muted);">Loading CAPTCHA...</span></div>
+        <button type="button" class="cap-ref-btn" id="captchaRefreshBtn" onclick="refreshCaptcha()" title="New Code">&#8635;</button>
+      </div>
+      <input type="text" id="captchaInput" class="cap-inp" maxlength="5" autocomplete="off" placeholder="CODE DAALEIN" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')" onkeydown="if(event.key==='Enter'){event.preventDefault();submitCaptcha();}">
+      <div class="cap-msg" id="captchaMsg"></div>
+      <button type="button" class="cap-btn" id="captchaVerifyBtn" onclick="submitCaptcha()">Verify &amp; Open Form</button>
+    </div>
+  </div>
+</div>
 <div class="container">
 <div class="hdr">
   <div class="logo">
@@ -503,7 +542,7 @@ function fetchDrivePdf(action, targetVar){
       }
     })
     .catch(function(){
-      fetch(WEB_APP_URL+'?action='+action)
+      fetch(withCaptchaToken(WEB_APP_URL+'?action='+action))
         .then(function(r){return r.json();})
         .then(function(res){
           if(res && res.success && res.pdf){
@@ -753,19 +792,132 @@ function populateSalesPersons(list){
   });
 }
 
+var _captchaId = '';
+var _captchaVerifiedOnce = false;
+var _captchaOnSuccess = null;
+
+function getCaptchaToken(){
+  try{ return sessionStorage.getItem('sp_order_captcha_token') || ''; }catch(e){ return ''; }
+}
+function setCaptchaToken(tok){
+  try{
+    if(tok) sessionStorage.setItem('sp_order_captcha_token', tok);
+    else sessionStorage.removeItem('sp_order_captcha_token');
+  }catch(e){}
+}
+function withCaptchaToken(url){
+  var tok = getCaptchaToken();
+  if(!tok) return url;
+  return url + (url.indexOf('?') === -1 ? '?' : '&') + 'captchaToken=' + encodeURIComponent(tok);
+}
+function refreshCaptcha(){
+  var box = document.getElementById('captchaSvgBox');
+  var msg = document.getElementById('captchaMsg');
+  var inp = document.getElementById('captchaInput');
+  if(box) box.innerHTML = '<span style="font-size:12px;color:var(--c-muted);">Loading...</span>';
+  if(msg){ msg.textContent = ''; msg.style.color = 'var(--c-muted)'; }
+  if(inp) inp.value = '';
+  _captchaId = '';
+  fetch(WEB_APP_URL + '?action=getCaptcha&_=' + Date.now())
+    .then(function(r){ return r.text(); })
+    .then(function(txt){
+      var res;
+      try{ res = JSON.parse(txt); }catch(e){ throw new Error('CAPTCHA backend not ready'); }
+      if(res && res.success && res.svg && res.captchaId){
+        _captchaId = res.captchaId;
+        if(box) box.innerHTML = res.svg;
+        if(inp) setTimeout(function(){ inp.focus(); }, 40);
+      } else {
+        throw new Error((res && res.message) || 'Failed to load CAPTCHA');
+      }
+    })
+    .catch(function(err){
+      if(box) box.innerHTML = '<span style="font-size:11.5px;color:var(--c-danger);padding:8px;text-align:center;">CAPTCHA load nahi hua. Retry (&#8635;) dabayein.</span>';
+      if(msg){
+        msg.style.color = 'var(--c-danger)';
+        msg.textContent = err.message === 'CAPTCHA backend not ready'
+          ? 'Apps Script (Code.gs) deploy hona baaki hai.'
+          : 'Network error — Refresh icon (↻) dabayein.';
+      }
+    });
+}
+function openCaptchaGate(onSuccess){
+  _captchaOnSuccess = onSuccess || null;
+  var ov = document.getElementById('captchaGateOverlay');
+  if(ov) ov.classList.remove('hd');
+  refreshCaptcha();
+}
+function closeCaptchaGate(){
+  var ov = document.getElementById('captchaGateOverlay');
+  if(ov) ov.classList.add('hd');
+}
+function submitCaptcha(){
+  var inp = document.getElementById('captchaInput');
+  var msg = document.getElementById('captchaMsg');
+  var btn = document.getElementById('captchaVerifyBtn');
+  var ans = (inp ? inp.value : '').replace(/\s+/g, '').toUpperCase();
+  if(!_captchaId){
+    if(msg){ msg.style.color='var(--c-danger)'; msg.textContent='Pehle CAPTCHA load hone dein ya ↻ dabayein.'; }
+    return;
+  }
+  if(!ans || ans.length < 4){
+    if(msg){ msg.style.color='var(--c-danger)'; msg.textContent='Please enter the security code shown above.'; }
+    if(inp) inp.focus();
+    return;
+  }
+  if(btn){ btn.disabled = true; btn.textContent = 'Verifying...'; }
+  if(msg){ msg.style.color='var(--c-muted)'; msg.textContent='Checking...'; }
+  fetch(WEB_APP_URL + '?action=verifyCaptcha&captchaId=' + encodeURIComponent(_captchaId) + '&answer=' + encodeURIComponent(ans))
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if(btn){ btn.disabled = false; btn.textContent = 'Verify & Open Form'; }
+      if(res && res.valid && res.token){
+        setCaptchaToken(res.token);
+        closeCaptchaGate();
+        var cb = _captchaOnSuccess;
+        _captchaOnSuccess = null;
+        if(typeof cb === 'function'){
+          cb();
+        } else if(!_captchaVerifiedOnce){
+          initFormAfterCaptcha();
+        }
+      } else {
+        if(msg){ msg.style.color='var(--c-danger)'; msg.textContent=(res && res.message) || 'Galat code! Dobara try karein.'; }
+        if(res && res.expired){
+          refreshCaptcha();
+        } else if(inp){
+          inp.select();
+          inp.focus();
+        }
+      }
+    })
+    .catch(function(){
+      if(btn){ btn.disabled = false; btn.textContent = 'Verify & Open Form'; }
+      if(msg){ msg.style.color='var(--c-danger)'; msg.textContent='Verification error. Dobara try karein.'; }
+    });
+}
+function initFormAfterCaptcha(){
+  _captchaVerifiedOnce = true;
+  applyProductMaster(FALLBACK_PRODUCTS);
+  populateSalesPersons(FALLBACK_SALES_PERSONS);
+  populateFormFillers(FORM_FILLERS);
+  if(!document.getElementById('ic').children.length) ar();
+  sw('Order');
+  lw();
+  loadLogo();
+  fetchDrivePdf('getBankPdf');
+  fetchDrivePdf('getTermsPdf');
+}
+
 window.addEventListener('DOMContentLoaded',function(){
   var today=new Date().toISOString().split('T')[0];
   document.getElementById('oDate').value=today;
   document.getElementById('dDate').min=today;
-  applyProductMaster(FALLBACK_PRODUCTS);
-  populateSalesPersons(FALLBACK_SALES_PERSONS);
-  populateFormFillers(FORM_FILLERS);
-  sw('Order');
-  lw();
-  ar();
-  loadLogo();
-  fetchDrivePdf('getBankPdf');
-  fetchDrivePdf('getTermsPdf');
+  if(getCaptchaToken()){
+    initFormAfterCaptcha();
+  } else {
+    openCaptchaGate(function(){ initFormAfterCaptcha(); });
+  }
 });
 
 function loadLogo(){
@@ -852,11 +1004,23 @@ function sw(type){
 function fetchJsonRetry(url,options,attempts,delayMs){
   attempts=attempts||3;
   delayMs=delayMs||500;
-  return fetch(url,options).then(function(response){
+  var reqUrl = (url.indexOf(WEB_APP_URL) === 0 && url.indexOf('action=getCaptcha') === -1 && url.indexOf('action=verifyCaptcha') === -1)
+    ? withCaptchaToken(url)
+    : url;
+  return fetch(reqUrl,options).then(function(response){
     if(!response.ok)throw new Error('HTTP '+response.status);
     return response.json();
+  }).then(function(data){
+    if(data && data.requireCaptcha){
+      setCaptchaToken('');
+      openCaptchaGate(function(){ lw(); gfn(); });
+      var err = new Error('CAPTCHA verification required');
+      err.noRetry = true;
+      throw err;
+    }
+    return data;
   }).catch(function(err){
-    if(attempts<=1)throw err;
+    if((err && err.noRetry) || attempts<=1)throw err;
     return new Promise(function(resolve){setTimeout(resolve,delayMs);})
       .then(function(){return fetchJsonRetry(url,options,attempts-1,delayMs);});
   });
@@ -952,6 +1116,7 @@ function saveFirmCreditOverride(firmName, creditDaysVal, termsVal){
       method: 'POST',
       body: JSON.stringify({
         action: 'updateCreditDays',
+        captchaToken: getCaptchaToken(),
         firmName: matchedFirm.name,
         creditDays: cdStr,
         paymentTerms: termsVal || (cdStr === '0' || cdStr === '' ? 'Advance Payment' : 'Credit Days')
@@ -1287,6 +1452,7 @@ function autoFillGST(firmName){
 
 function gfn(){
   if(IS_UPDATE_MODE)return;
+  if(!getCaptchaToken())return;
   fetchJsonRetry(WEB_APP_URL + '?action=getFormNumber&formType=' + CT)
     .then(function(data) {
       if (data.formNumber) {
@@ -2076,6 +2242,7 @@ function confirmSubmit(){
 function doSubmit(d,btn,sTxt,sSpn){
   var serverData = Object.assign({}, d);
   delete serverData.salesEmail;
+  serverData.captchaToken = getCaptchaToken();
   if(d.isUpdate || IS_UPDATE_MODE){
     serverData.isUpdate = true;
     serverData.action = 'updateOrder';
@@ -2094,6 +2261,14 @@ function doSubmit(d,btn,sTxt,sSpn){
       btn.style.pointerEvents='auto';
       sTxt.textContent='✓ Confirm & Submit';
       sSpn.classList.add('hd');
+      if(res && res.requireCaptcha){
+        unmarkFormSubmitted(d.formNumber);
+        setCaptchaToken('');
+        openCaptchaGate(function(){
+          showCustomAlert('Verified','CAPTCHA verify ho gaya hai. Ab "Confirm & Submit" par click karein.');
+        });
+        return;
+      }
       if(res.success){
         var savedFno = d.isUpdate ? d.formNumber : (res.formNumber || res.piNo || res.orderNumber || res.fno || d.formNumber);
         d.formNumber = savedFno;
