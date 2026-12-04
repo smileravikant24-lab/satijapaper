@@ -124,3 +124,48 @@
   border-radius: 50%; animation: spin 1s linear infinite;
   margin-bottom: 14px;
 }
+.hp-trap{
+  position: absolute !important; left: -9999px !important; top: -9999px !important;
+  width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important;
+}
+.login-lock-banner{
+  background: linear-gradient(135deg, rgba(185,28,28,.28), rgba(127,29,29,.38));
+  border: 1px solid rgba(248,113,113,.45);
+  border-radius: 14px; padding: 14px 16px; margin-bottom: 16px;
+  color: #fecaca; font-size: 12px;
+  box-shadow: 0 8px 24px rgba(185,28,28,.25);
+}
+.login-lock-banner .lock-title{
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12.5px; font-weight: 800; color: #f87171; letter-spacing: .5px; margin-bottom: 4px;
+}
+.login-lock-banner .lock-desc{ color: rgba(254,226,226,.9); line-height: 1.4; margin-bottom: 8px; }
+.login-lock-banner .lock-meta{
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  background: rgba(0,0,0,.28); border-radius: 8px; padding: 7px 10px;
+  font-family: monospace; font-size: 11.5px; color: #fde68a; margin-bottom: 6px;
+}
+.login-lock-banner .lock-foot{ font-size: 10.5px; color: rgba(254,202,202,.7); }
+.login-captcha-wrap{
+  margin-bottom: 16px; padding: 12px 14px;
+  background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 14px;
+}
+.login-captcha-wrap label{
+  display: block; font-size: 10.5px; font-weight: 700;
+  color: #93c5fd; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .6px;
+}
+.login-captcha-row{ display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.login-captcha-svg{ flex: 1; display: flex; justify-content: center; overflow: hidden; border-radius: 8px; }
+.login-captcha-refresh{
+  width: 42px; height: 42px; border-radius: 10px;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+  color: #e2e8f0; cursor: pointer; font-size: 14px; flex-shrink: 0;
+  transition: background .15s;
+}
+.login-captcha-refresh:hover{ background: rgba(59,130,246,.3); }
+.login-captcha-inp{
+  padding: 10px 14px !important; text-align: center; letter-spacing: 5px;
+  font-family: monospace; font-weight: 800; text-transform: uppercase;
+}

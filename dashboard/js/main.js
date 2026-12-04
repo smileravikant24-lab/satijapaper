@@ -1,48 +1,58 @@
 import { state }                        from './state.js';
-import { onAuth, fetchOrCreateProfile } from './services/auth.service.js';
+import { onAuth, fetchOrCreateProfile } from './services/auth.service.js?v=20261204_sec1';
 import {
   handleLogin, handleLogout, forgotPass, togglePwd,
-  showLoginScreen, showCheckingSession
-}                                       from './ui/login.view.js';
+  showLoginScreen, showCheckingSession, showAuthError
+}                                       from './ui/login.view.js?v=20261204_sec1';
+import {
+  initAuthShield,
+  generateLoginCaptcha,
+  clearFailuresOnSuccess,
+  recordFailedAttempt,
+  renderLockUI
+}                                       from './security/auth-shield.js?v=20261204_sec1';
 
 // Expose login handlers to window for inline onclicks in index.html
 Object.assign(window, {
   handleLogin,
   handleLogout,
   forgotPass,
-  togglePwd
+  togglePwd,
+  refreshLoginCaptcha: generateLoginCaptcha
 });
 
+let _preserveAuthError = false;
+
+initAuthShield();
 showCheckingSession();
 
-// Check for local preview demo mode
-if (new URLSearchParams(window.location.search).get('demo') === '1') {
-  import('./app.js?v=20261125_pawan').then(({ startDashboard }) => {
-    startDashboard({
-      id: 'admin_demo',
-      email: 'ravi@satijapaper.com',
-      name: 'Ravi Satija',
-      role: 'Admin',
-      deptAccess: ['All'],
-      processAccess: [],
-      linkAccess: {}
-    });
-  });
-} else {
-  onAuth(async fbUser => {
-    if (!fbUser) {
-      state.curUser = null;
-      showLoginScreen();
-      return;
-    }
-    try {
-      const profile = await fetchOrCreateProfile(fbUser);
-      // Dynamically load the dashboard application ONLY after login is verified!
-      const { startDashboard } = await import('./app.js?v=20261125_pawan');
-      startDashboard(profile);
-    } catch (err) {
-      console.error('Profile load failed:', err);
-      showLoginScreen();
-    }
-  });
-}
+// Cross-tab logout enforcement
+window.addEventListener('storage', e => {
+  if (e.key === '_sp_sm_logout_ts' && state.curUser) {
+    handleLogout();
+  }
+});
+
+onAuth(async fbUser => {
+  if (!fbUser) {
+    state.curUser = null;
+    showLoginScreen({ keepMessages: _preserveAuthError });
+    _preserveAuthError = false;
+    renderLockUI();
+    return;
+  }
+  try {
+    const profile = await fetchOrCreateProfile(fbUser);
+    clearFailuresOnSuccess();
+    // Dynamically load the dashboard application ONLY after login & authorization are verified!
+    const { startDashboard } = await import('./app.js?v=20261204_sec1');
+    startDashboard(profile);
+  } catch (err) {
+    console.error('Authorization denied:', err);
+    _preserveAuthError = true;
+    recordFailedAttempt(fbUser.email || '', err?.reason || 'UNAUTHORIZED_ACCOUNT_ACCESS');
+    showLoginScreen({ keepMessages: true });
+    showAuthError(err?.message || 'Access denied. Contact Administrator.');
+    renderLockUI();
+  }
+});

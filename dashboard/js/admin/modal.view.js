@@ -1,8 +1,8 @@
 import { $, showToast }                       from '../ui/dom.js';
 import { state }                              from '../state.js';
-import { emailToId }                          from '../services/auth.service.js';
+import { emailToId }                          from '../services/auth.service.js?v=20261204_sec1';
 import { saveUserProfile, deleteUserProfile } from '../services/users.service.js';
-import { loadAndRenderUsers }                 from './admin.view.js?v=20261121_fix1';
+import { loadAndRenderUsers }                 from './admin.view.js?v=20261204_sec1';
 import {
   buildProcList,
   selectAllProcs
@@ -17,6 +17,7 @@ export function openModal(uid){
   $('mName').value            = '';
   $('mUser').value            = '';
   $('mRole').value            = 'Team Member';
+  if ($('mStatus')) $('mStatus').value = 'active';
   $('modalTitle').textContent = 'Add User Profile';
 
   if (uid){
@@ -26,6 +27,7 @@ export function openModal(uid){
       $('mName').value            = u.name;
       $('mUser').value            = u.email;
       $('mRole').value            = u.role;
+      if ($('mStatus')) $('mStatus').value = (u.blocked === true || u.status === 'disabled') ? 'disabled' : 'active';
       $('modalTitle').textContent = 'Edit User Profile';
 
       const seed = {...(u.linkAccess || {}), __procs__: u.processAccess || []};
@@ -45,10 +47,12 @@ export const editUser   = id => openModal(id);
 export const closeModal = () => $('userModal').classList.remove('show');
 
 export async function saveUser(){
-  const id    = $('editUserId').value;
-  const name  = $('mName').value.trim();
-  const email = $('mUser').value.trim().toLowerCase();
-  const role  = $('mRole').value;
+  const id     = $('editUserId').value;
+  const name   = $('mName').value.trim();
+  const email  = $('mUser').value.trim().toLowerCase();
+  const role   = $('mRole').value;
+  const status = $('mStatus') ? $('mStatus').value : 'active';
+  const blocked = status === 'disabled';
 
   if (!name || !email){ showToast('Fill in name and email.', 'err'); return; }
 
@@ -82,7 +86,7 @@ export async function saveUser(){
   saveBtn.disabled  = true;
   try {
     const docId = id || emailToId(email);
-    await saveUserProfile(docId, {name, email, role, deptAccess, processAccess, linkAccess});
+    await saveUserProfile(docId, {name, email, role, status, blocked, deptAccess, processAccess, linkAccess});
     closeModal();
     await loadAndRenderUsers();
     showToast('User saved', 'ok');

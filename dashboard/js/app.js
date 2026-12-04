@@ -1,15 +1,15 @@
 import { $, showToast, escapeHtml } from './ui/dom.js';
 import { state }                           from './state.js';
-import { handleLogout }                     from './ui/login.view.js';
+import { handleLogout }                     from './ui/login.view.js?v=20261204_sec1';
 import {
   updateCounts, filterCat, runFilter, paintSidebarUser
 }                                          from './ui/sidebar.view.js?v=20261121_fix1';
 import { renderFiltered, secureOpen, getCardActions, getPrimaryAction } from './ui/cards.view.js?v=20261121_fix1';
-import { showAdmin as _origShowAdmin }     from './admin/admin.view.js?v=20261121_fix1';
+import { showAdmin as _origShowAdmin }     from './admin/admin.view.js?v=20261204_sec1';
 import {
   openModal, closeModal, editUser, saveUser, deleteUserAct,
   onRoleChange, selectAllProcs
-}                                          from './admin/modal.view.js';
+}                                          from './admin/modal.view.js?v=20261204_sec1';
 import { canAccessProc }                   from './ui/access.js';
 import { PRODUCTS, DB, NAV_TABS }          from './data.js?v=20261125_pawan';
 import { fetchBankDetails, getBankById } from './services/bank.service.js';
@@ -17,7 +17,7 @@ import { fetchGodownList, getGodownList } from './services/godown.service.js';
 import { BANK_QR }                        from './bank-qr.js';
 import { renderSalesDashboard, sdashSetView } from './ui/sales.view.js?v=20261121_fix1';
 import { getConfigUrl } from './services/config.service.js';
-import { mountDashboardLayout, openImgLightbox, closeImgLightbox } from './ui/layout.template.js?v=20261121_fix1';
+import { mountDashboardLayout, openImgLightbox, closeImgLightbox } from './ui/layout.template.js?v=20261204_sec1';
 
 const _origFilterCat = filterCat;
 const _origRunFilter = runFilter;
@@ -542,7 +542,7 @@ function enterApp(user) {
   _initMobileSidebar();
   _initCommandPaletteShortcuts();
   _stopIdleWatcher();
-  if (user.email === 'pranavsatija@satijapaper.com') _startIdleWatcher();
+  _startIdleWatcher();
   _lockContextMenu(user.role === 'Admin');
   _initCPBanner();
 }

@@ -280,6 +280,13 @@ export function getModalsHTML() {
           <option value="Admin">Admin</option>
         </select>
       </div>
+      <div class="mf">
+        <label>Account Status</label>
+        <select id="mStatus">
+          <option value="active">Active (Allowed)</option>
+          <option value="disabled">Blocked / Suspended</option>
+        </select>
+      </div>
       <div id="accessSection">
         <hr class="section-divider">
         <div class="proc-section-head">

@@ -416,8 +416,74 @@ let allGallery   = [];
 let currentEnqId = null;
 let unsubEnq = null, unsubRev = null, unsubGal = null;
 
+// Admin CMS Brute-Force & Intrusion Shield
+const SEC_URL = 'https://script.google.com/macros/s/AKfycbzjlijGXaELu2FYQZifc08hsEJk8fBBbuq7a7gnmifw6olnQS0hyzpIcXOVlC2k5Q4/exec';
+const SEC_KEY = '_sp_adm_sec_v1';
+let _admLockTimer = null;
+function _admFp() {
+  const s = [navigator.userAgent||'', navigator.language||'', screen?.width+'x'+screen?.height].join('|');
+  let h = 2166136261;
+  for (let i=0;i<s.length;i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return 'ADM-' + h.toString(36).toUpperCase();
+}
+function _admLoad() {
+  try {
+    const raw = localStorage.getItem(SEC_KEY);
+    if (!raw) return { fails: 0, lockedUntil: 0, inc: '' };
+    const p = JSON.parse(raw);
+    if (p.fp !== _admFp()) return { fails: 8, lockedUntil: Date.now() + 86400000, inc: 'TAMPER' };
+    if (p.lockedUntil && Date.now() >= p.lockedUntil) p.lockedUntil = 0;
+    return p;
+  } catch(_) { return { fails: 8, lockedUntil: Date.now() + 86400000, inc: 'CORRUPT' }; }
+}
+function _admSave(st) {
+  try { localStorage.setItem(SEC_KEY, JSON.stringify({ ...st, fp: _admFp() })); } catch(_) {}
+}
+function _admReport(evType, email, fails, inc) {
+  fetch(SEC_URL, {
+    method: 'POST', mode: 'no-cors', keepalive: true,
+    body: JSON.stringify({
+      action: 'securityAlert', source: 'system_master',
+      incidentId: inc, severity: fails >= 5 ? 'CRITICAL' : 'HIGH',
+      eventType: evType, emailAttempted: (email||'').slice(0,100),
+      attempts: fails, fingerprint: _admFp(),
+      userAgent: (navigator.userAgent||'').slice(0,200),
+      pageUrl: location.href.slice(0,220), timestamp: new Date().toISOString()
+    })
+  }).catch(()=>{});
+}
+function _admRenderLock() {
+  const st = _admLoad();
+  const btn = document.getElementById('loginBtn');
+  const err = document.getElementById('loginError');
+  if (!btn || !err) return;
+  const rem = st.lockedUntil ? (st.lockedUntil - Date.now()) : 0;
+  if (_admLockTimer) { clearInterval(_admLockTimer); _admLockTimer = null; }
+  if (rem > 0) {
+    const tick = () => {
+      const r = st.lockedUntil - Date.now();
+      if (r <= 0) { clearInterval(_admLockTimer); btn.disabled = false; err.style.display = 'none'; return; }
+      btn.disabled = true;
+      err.textContent = `SECURITY LOCKOUT (${Math.ceil(r/1000)}s) — Incident ${st.inc} logged.`;
+      err.style.display = 'block';
+    };
+    tick();
+    _admLockTimer = setInterval(tick, 1000);
+  }
+}
+document.addEventListener('DOMContentLoaded', _admRenderLock);
+document.addEventListener('keydown', e => {
+  if (document.getElementById('loginScreen')?.style.display !== 'none') {
+    const k = (e.key||'').toUpperCase();
+    if (k==='F12' || ((e.ctrlKey||e.metaKey) && e.shiftKey && ['I','J','C'].includes(k)) || ((e.ctrlKey||e.metaKey) && ['U','S'].includes(k))) {
+      e.preventDefault();
+    }
+  }
+});
+
 onAuthStateChanged(auth, user => {
   if(user) {
+    try { localStorage.removeItem(SEC_KEY); } catch(_) {}
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('app').style.display = 'block';
     document.getElementById('userEmail').textContent = user.email;
@@ -428,6 +494,7 @@ onAuthStateChanged(auth, user => {
     document.getElementById('loginScreen').style.display = 'flex';
     document.getElementById('app').style.display = 'none';
     stopListeners();
+    _admRenderLock();
   }
 });
 
@@ -436,6 +503,8 @@ window.doLogin = async function() {
   const pass  = document.getElementById('loginPass').value;
   const btn   = document.getElementById('loginBtn');
   const err   = document.getElementById('loginError');
+  const st    = _admLoad();
+  if (st.lockedUntil && Date.now() < st.lockedUntil) { _admRenderLock(); return; }
   err.style.display = 'none';
   btn.disabled = true;
   btn.textContent = 'Signing in...';
@@ -443,13 +512,20 @@ window.doLogin = async function() {
     const cred = await signInWithEmailAndPassword(auth, email, pass);
     if(cred.user.email !== 'smileravikant24@gmail.com') {
       await signOut(auth);
-      throw new Error('Access denied');
+      const e = new Error('Access denied'); e.secReason = 'UNAUTHORIZED_ADMIN_CMS_LOGIN'; throw e;
     }
+    try { localStorage.removeItem(SEC_KEY); } catch(_) {}
   } catch(e) {
-    err.textContent = 'Access denied. Unauthorized account.';
+    const fails = (st.fails || 0) + 1;
+    const inc = st.inc || ('ADM-' + Math.random().toString(36).slice(2,7).toUpperCase());
+    const lockMs = fails >= 8 ? 86400000 : (fails >= 5 ? 900000 : (fails >= 3 ? 60000 : 0));
+    _admSave({ fails, lockedUntil: lockMs ? Date.now() + lockMs : 0, inc });
+    if (fails >= 3 || e.secReason) _admReport(e.secReason || 'ADMIN_CMS_BRUTE_FORCE', email, fails, inc);
+    err.textContent = lockMs ? `SECURITY LOCKOUT active. Incident ${inc} reported.` : `Access denied. (${fails}/3 before lockout)`;
     err.style.display = 'block';
     btn.disabled = false;
     btn.textContent = 'Sign In →';
+    if (lockMs) _admRenderLock();
   }
 };
 

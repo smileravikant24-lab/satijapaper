@@ -60,9 +60,13 @@ function renderTable(){
     }
 
     const isSelf  = u.id === state.curUser.id;
+    const isBlocked = u.blocked === true || u.status === 'disabled';
     const roleCls = u.role.toLowerCase().replace(/\s+/g, '.');
+    const blockPill = isBlocked
+      ? ' <span style="display:inline-block;padding:2px 7px;border-radius:10px;background:#fee2e2;color:#b91c1c;font-size:9.5px;font-weight:800;margin-left:4px;">BLOCKED</span>'
+      : '';
     return `<tr>
-      <td><strong>${escapeHtml(u.email || '—')}</strong></td>
+      <td><strong>${escapeHtml(u.email || '—')}</strong>${blockPill}</td>
       <td>${escapeHtml(u.name || '—')}</td>
       <td><span class="role-pill ${roleCls}">${escapeHtml(u.role)}</span></td>
       <td><div class="access-pills">${deptPills || '<span style="font-size:10px;color:var(--text-3)">None</span>'}</div></td>
