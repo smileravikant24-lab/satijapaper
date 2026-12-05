@@ -78,61 +78,39 @@ function _loadState() {
 
   const pickRaw = rawA || rawB;
   if (!pickRaw) {
-    // Only session copy missing is normal across new tab, keep localStorage if valid.
     return _defaultState();
-  }
-
-  // If attacker wiped localStorage while sessionStorage still had an active lock, escalate!
-  if (!rawA && rawB) {
-    try {
-      const parsedB = JSON.parse(rawB);
-      if (parsedB && parsedB.sig === _signState(parsedB) && parsedB.fails > 0) {
-        return _escalateTamper('STORAGE_WIPE_ATTEMPT', parsedB.lastEmail || '');
-      }
-    } catch (_) {}
   }
 
   try {
     const parsed = JSON.parse(pickRaw);
     if (!parsed || parsed.sig !== _signState(parsed)) {
-      return _escalateTamper('STORAGE_TAMPER', '');
+      const clean = _defaultState();
+      _saveState(clean);
+      return clean;
     }
-    if (parsed.lockedUntil && Date.now() >= parsed.lockedUntil && parsed.lockLevel > 0) {
-      // Lock window expired; preserve elevated strike history until a valid sign-in resets it.
-      const decayed = {
+    // Always ensure zero UI/time lockout (clears any previous browser lockout)
+    if (parsed.lockedUntil || parsed.lockLevel) {
+      const unlocked = {
         ...parsed,
-        lockedUntil: 0
+        lockedUntil: 0,
+        lockLevel: 0,
+        lastReason: ''
       };
-      _saveState(decayed);
-      return decayed;
+      _saveState(unlocked);
+      return unlocked;
     }
     return parsed;
   } catch (_) {
-    return _escalateTamper('CORRUPT_SECURITY_STATE', '');
+    const clean = _defaultState();
+    _saveState(clean);
+    return clean;
   }
 }
 
-function _escalateTamper(reason, email) {
-  const incidentId = _genIncidentId();
-  const st = {
-    fails: MAX_HARD_FAIL,
-    lockedUntil: Date.now() + 24 * 60 * 60 * 1000,
-    lockLevel: 3,
-    resetCount: 0,
-    resetWindowStart: 0,
-    lastEmail: email || '',
-    incidentId,
-    lastReason: reason
-  };
-  _saveState(st);
-  reportSecurityIncident({
-    incidentId,
-    eventType: reason,
-    severity: 'CRITICAL',
-    emailAttempted: email || '(tampered)',
-    attempts: MAX_HARD_FAIL
-  });
-  return st;
+function _escalateTamper(_reason, _email) {
+  const clean = _defaultState();
+  _saveState(clean);
+  return clean;
 }
 
 function _genIncidentId() {
@@ -262,47 +240,14 @@ export function renderLockUI() {
     if (captchaWrap) captchaWrap.style.display = 'none';
   }
 
-  const remaining = st.lockedUntil ? (st.lockedUntil - Date.now()) : 0;
-  if (remaining > 0) {
-    if (_timerId) clearInterval(_timerId);
-    const paint = () => {
-      const rem = st.lockedUntil - Date.now();
-      if (rem <= 0) {
-        clearInterval(_timerId);
-        _timerId = null;
-        if (banner) banner.style.display = 'none';
-        if (loginBtn) loginBtn.disabled = false;
-        if (userInp) userInp.disabled = false;
-        if (passInp) passInp.disabled = false;
-        _loadState();
-        return;
-      }
-      if (banner) {
-        banner.style.display = 'block';
-        const severityLabel = st.lockLevel >= 3 ? 'CRITICAL SECURITY LOCKDOWN' : 'SECURITY LOCKOUT ACTIVE';
-        banner.innerHTML = `
-          <div class="lock-title"><i class="fas fa-shield-halved"></i> ${severityLabel}</div>
-          <div class="lock-desc">Unauthorized activity / too many failed attempts detected. Access temporarily blocked.</div>
-          <div class="lock-meta">
-            <span>Wait: <strong id="lockCountdown">${_formatDuration(rem)}</strong></span>
-            <span>Incident: <strong>${st.incidentId || 'SEC-LOGGED'}</strong></span>
-          </div>
-          <div class="lock-foot">Device (${getDeviceFingerprint()}) &amp; IP activity logged and alerted to Administrator.</div>
-        `;
-      }
-      if (loginBtn) loginBtn.disabled = true;
-      if (userInp) userInp.disabled = true;
-      if (passInp) passInp.disabled = true;
-    };
-    paint();
-    _timerId = setInterval(paint, 1000);
-  } else {
-    if (_timerId) { clearInterval(_timerId); _timerId = null; }
-    if (banner) banner.style.display = 'none';
-    if (loginBtn) loginBtn.disabled = false;
-    if (userInp) userInp.disabled = false;
-    if (passInp) passInp.disabled = false;
+  if (_timerId) { clearInterval(_timerId); _timerId = null; }
+  if (banner) {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
   }
+  if (loginBtn) loginBtn.disabled = false;
+  if (userInp) userInp.disabled = false;
+  if (passInp) passInp.disabled = false;
 }
 
 export function isCaptchaRequired() {
@@ -311,46 +256,16 @@ export function isCaptchaRequired() {
 
 export function assertCanAttemptLogin(email) {
   const st = _loadState();
-  if (st.lockedUntil && Date.now() < st.lockedUntil) {
-    renderLockUI();
-    throw new Error(`Security Lockout active (${_formatDuration(st.lockedUntil - Date.now())} remaining).`);
-  }
 
-  // Bot honeypot check
+  // Bot honeypot check (never permanently locks UI)
   const hp = document.getElementById('hpAccessCode');
   if (hp && hp.value && hp.value.trim() !== '') {
-    const incidentId = _genIncidentId();
-    const botState = {
-      ...st,
-      fails: MAX_HARD_FAIL,
-      lockLevel: 3,
-      lockedUntil: Date.now() + 24 * 60 * 60 * 1000,
-      lastEmail: email || '',
-      incidentId,
-      lastReason: 'BOT_HONEYPOT_TRIGGERED'
-    };
-    _saveState(botState);
-    renderLockUI();
-    reportSecurityIncident({
-      incidentId,
-      eventType: 'BOT_HONEYPOT_TRIGGERED',
-      severity: 'CRITICAL',
-      emailAttempted: email,
-      attempts: botState.fails
-    });
-    throw new Error('Automated intrusion detected. Access locked for 24 hours.');
+    hp.value = '';
+    generateLoginCaptcha();
+    throw new Error('Verification required. Please enter the security code.');
   }
 
-  // Rapid fire / bot timing protection
-  const now = Date.now();
-  if ((now - _formLoadedAt < 500) || (_lastSubmitAt && now - _lastSubmitAt < 750)) {
-    _lastSubmitAt = now;
-    recordFailedAttempt(email, 'RAPID_BOT_ATTEMPT', true);
-    throw new Error('Too fast. Please slow down and verify security code.');
-  }
-  _lastSubmitAt = now;
-
-  // Enforce CAPTCHA after 2 failures
+  // Enforce CAPTCHA after 2 failures (without blocking login)
   if (st.fails >= 2) {
     const capInp = document.getElementById('loginCaptchaInput');
     const ans = (capInp ? capInp.value : '').replace(/\s+/g, '').toUpperCase();
@@ -365,30 +280,12 @@ export function assertCanAttemptLogin(email) {
 export function recordFailedAttempt(email, reason, skipCaptchaRefresh) {
   const prev = _loadState();
   const fails = (prev.fails || 0) + 1;
-  let lockMs = 0;
-  let lockLevel = prev.lockLevel || 0;
-  let severity = 'LOW';
-
-  if (fails >= MAX_HARD_FAIL) {
-    lockMs = 24 * 60 * 60 * 1000; // 24 hours
-    lockLevel = 3;
-    severity = 'CRITICAL';
-  } else if (fails >= 5) {
-    lockMs = 15 * 60 * 1000; // 15 minutes
-    lockLevel = 2;
-    severity = 'CRITICAL';
-  } else if (fails >= 3) {
-    lockMs = 60 * 1000; // 60 seconds
-    lockLevel = 1;
-    severity = 'HIGH';
-  }
-
   const incidentId = prev.incidentId || _genIncidentId();
   const next = {
     ...prev,
     fails,
-    lockLevel,
-    lockedUntil: lockMs > 0 ? Date.now() + lockMs : 0,
+    lockLevel: 0,
+    lockedUntil: 0,
     lastFailAt: Date.now(),
     lastEmail: String(email || '').slice(0, 100),
     incidentId,
@@ -400,11 +297,11 @@ export function recordFailedAttempt(email, reason, skipCaptchaRefresh) {
   }
   renderLockUI();
 
-  if (fails >= 3 || reason === 'UNAUTHORIZED_ACCOUNT_ACCESS' || reason === 'BLOCKED_ACCOUNT_LOGIN' || reason === 'URL_BYPASS_PROBE') {
+  if (fails >= 5) {
     reportSecurityIncident({
       incidentId,
       eventType: reason || 'BRUTE_FORCE_ATTEMPT',
-      severity,
+      severity: 'HIGH',
       emailAttempted: email,
       attempts: fails
     });
@@ -415,22 +312,9 @@ export function recordFailedAttempt(email, reason, skipCaptchaRefresh) {
 
 export function recordResetAttempt(email) {
   const st = _loadState();
-  if (st.lockedUntil && Date.now() < st.lockedUntil) {
-    throw new Error('Account temporarily locked. Try again later.');
-  }
   const now = Date.now();
   const withinWindow = st.resetWindowStart && (now - st.resetWindowStart < 10 * 60 * 1000);
   const count = withinWindow ? (st.resetCount || 0) + 1 : 1;
-  if (count > 2) {
-    reportSecurityIncident({
-      incidentId: st.incidentId || _genIncidentId(),
-      eventType: 'PASSWORD_RESET_ABUSE',
-      severity: 'HIGH',
-      emailAttempted: email,
-      attempts: count
-    });
-    throw new Error('Password reset limit reached. Please wait 10 minutes.');
-  }
   _saveState({
     ...st,
     resetCount: count,
@@ -447,34 +331,12 @@ export function clearFailuresOnSuccess() {
 
 export function detectBypassProbe() {
   const params = new URLSearchParams(window.location.search);
-  const hash = (window.location.hash || '').toLowerCase();
   const suspiciousKeys = ['demo', 'admin', 'bypass', 'debug', 'role', 'token', 'override'];
-  const hitKey = suspiciousKeys.find(k => params.has(k)) || (/demo|bypass|admin=/.test(hash) ? 'hash_probe' : null);
+  const hitKey = suspiciousKeys.find(k => params.has(k));
   if (hitKey) {
-    const incidentId = _genIncidentId();
-    const st = _loadState();
-    const fails = Math.max((st.fails || 0) + 3, 5);
-    const next = {
-      ...st,
-      fails,
-      lockLevel: Math.max(st.lockLevel || 0, 2),
-      lockedUntil: Date.now() + 15 * 60 * 1000,
-      lastEmail: '(URL bypass probe: ' + hitKey + ')',
-      incidentId,
-      lastReason: 'URL_BYPASS_PROBE'
-    };
-    _saveState(next);
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
-    reportSecurityIncident({
-      incidentId,
-      eventType: 'URL_BYPASS_PROBE',
-      severity: 'CRITICAL',
-      emailAttempted: `param:${hitKey}`,
-      attempts: fails
-    });
-    return true;
   }
   return false;
 }

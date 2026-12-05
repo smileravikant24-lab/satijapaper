@@ -1,12 +1,12 @@
 import { $ }                              from './dom.js';
-import { login, resetPassword, logout }   from '../services/auth.service.js?v=20261204_sec1';
+import { login, resetPassword, logout }   from '../services/auth.service.js?v=20261205_noblock1';
 import { showToast }                      from './dom.js';
 import {
   assertCanAttemptLogin,
   recordFailedAttempt,
   recordResetAttempt,
   renderLockUI
-}                                         from '../security/auth-shield.js?v=20261204_sec1';
+}                                         from '../security/auth-shield.js?v=20261205_noblock1';
 
 // ---- Status messages -----------------------------------------------------
 
@@ -70,16 +70,12 @@ export async function handleLogin(e){
     const code = err.code || '';
     const st = recordFailedAttempt(email, code || 'LOGIN_FAILED');
     let msg = 'Invalid email or password.';
-    if (st.lockedUntil && Date.now() < st.lockedUntil){
-      msg = `Security Lockout activated after failed attempts. Wait before trying again.`;
-    } else if (code === 'auth/too-many-requests'){
-      msg = 'Too many attempts detected by server. Security lockout active.';
+    if (code === 'auth/too-many-requests'){
+      msg = 'Too many attempts detected by Firebase. Please wait a moment and try again.';
     } else if (code === 'auth/network-request-failed'){
       msg = 'Network connection error. Please check your internet.';
-    } else if (st.fails === 1) {
-      msg = 'Invalid email or password. (2nd wrong attempt will activate CAPTCHA)';
-    } else if (st.fails === 2) {
-      msg = 'Invalid email or password. Next wrong attempt triggers Security Lockout.';
+    } else if (st.fails >= 2) {
+      msg = 'Invalid email or password. Enter the verification code shown below and try again.';
     } else if (err.message && !err.message.includes('Firebase:')) {
       msg = err.message;
     }

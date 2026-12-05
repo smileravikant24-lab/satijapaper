@@ -1,6 +1,6 @@
 import { $, showToast }                       from '../ui/dom.js';
 import { state }                              from '../state.js';
-import { emailToId }                          from '../services/auth.service.js?v=20261204_sec1';
+import { emailToId }                          from '../services/auth.service.js?v=20261205_noblock1';
 import { saveUserProfile, deleteUserProfile } from '../services/users.service.js';
 import { loadAndRenderUsers }                 from './admin.view.js?v=20261204_sec1';
 import {

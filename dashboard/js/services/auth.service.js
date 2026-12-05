@@ -6,7 +6,7 @@ import {
 } from './firebase.js';
 
 import { DEFAULT_ADMIN_EMAIL } from '../config.js?v=20261204_sec1';
-import { getDeviceFingerprint } from '../security/auth-shield.js?v=20261204_sec1';
+import { getDeviceFingerprint } from '../security/auth-shield.js?v=20261205_noblock1';
 
 
 export const emailToId = email =>

@@ -1,6 +1,6 @@
 import { $, showToast, escapeHtml } from './ui/dom.js';
 import { state }                           from './state.js';
-import { handleLogout }                     from './ui/login.view.js?v=20261204_sec1';
+import { handleLogout }                     from './ui/login.view.js?v=20261205_noblock1';
 import {
   updateCounts, filterCat, runFilter, paintSidebarUser
 }                                          from './ui/sidebar.view.js?v=20261205_imp1';

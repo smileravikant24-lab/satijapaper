@@ -1,16 +1,16 @@
 import { state }                        from './state.js';
-import { onAuth, fetchOrCreateProfile } from './services/auth.service.js?v=20261204_sec1';
+import { onAuth, fetchOrCreateProfile } from './services/auth.service.js?v=20261205_noblock1';
 import {
   handleLogin, handleLogout, forgotPass, togglePwd,
   showLoginScreen, showCheckingSession, showAuthError
-}                                       from './ui/login.view.js?v=20261204_sec1';
+}                                       from './ui/login.view.js?v=20261205_noblock1';
 import {
   initAuthShield,
   generateLoginCaptcha,
   clearFailuresOnSuccess,
   recordFailedAttempt,
   renderLockUI
-}                                       from './security/auth-shield.js?v=20261204_sec1';
+}                                       from './security/auth-shield.js?v=20261205_noblock1';
 
 // Expose login handlers to window for inline onclicks in index.html
 Object.assign(window, {
@@ -45,7 +45,7 @@ onAuth(async fbUser => {
     const profile = await fetchOrCreateProfile(fbUser);
     clearFailuresOnSuccess();
     // Dynamically load the dashboard application ONLY after login & authorization are verified!
-    const { startDashboard } = await import('./app.js?v=20261205_imp1');
+    const { startDashboard } = await import('./app.js?v=20261205_noblock1');
     startDashboard(profile);
   } catch (err) {
     console.error('Authorization denied:', err);
