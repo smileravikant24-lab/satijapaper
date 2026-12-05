@@ -1,6 +1,7 @@
 import { $, showToast, escapeHtml } from './ui/dom.js';
 import { state }                           from './state.js';
-import { handleLogout }                     from './ui/login.view.js?v=20261205_noblock1';
+import { handleLogout }                     from './ui/login.view.js?v=20261205_sess1';
+import { getSessionRemainingMs }            from './services/auth.service.js?v=20261205_sess1';
 import {
   updateCounts, filterCat, runFilter, paintSidebarUser
 }                                          from './ui/sidebar.view.js?v=20261205_dac1';
@@ -66,26 +67,51 @@ function _hideCPBanner() {
 }
 // ─────────────────────────────────────────────────────────────────────────
 
-// ── Bank-like session security ────────────────────────────────────────────
+// ── Session lifetime security (8h standard, 30m for Pranav) ─────────────
 let   _idleTimer      = null;
-const _IDLE_MS        = 30 * 60 * 1000;
-const _IDLE_EVS       = ['mousemove','mousedown','keydown','touchstart','scroll','click'];
+let   _sessionCheckIv = null;
+let   _sessionEmail   = '';
 let   _securityLocked = false;
 
-function _resetIdle() {
-  clearTimeout(_idleTimer);
-  _idleTimer = setTimeout(() => {
-    showToast('Session expired due to inactivity.', 'err');
-    setTimeout(handleLogout, 1400);
-  }, _IDLE_MS);
+function _checkSessionExpiry() {
+  if (!state.curUser || !_sessionEmail) {
+    _stopIdleWatcher();
+    return false;
+  }
+  const remainingMs = getSessionRemainingMs(_sessionEmail);
+  if (remainingMs <= 0) {
+    _stopIdleWatcher();
+    showToast('Session expired. Please sign in again.', 'err');
+    setTimeout(handleLogout, 1000);
+    return true;
+  }
+  return false;
 }
-function _startIdleWatcher() {
-  _IDLE_EVS.forEach(ev => document.addEventListener(ev, _resetIdle, { passive: true }));
-  _resetIdle();
+function _onSessionWake() {
+  if (document.visibilityState === 'hidden') return;
+  _checkSessionExpiry();
+}
+function _startIdleWatcher(user) {
+  _stopIdleWatcher();
+  _sessionEmail = String(user?.email || state.curUser?.email || '').trim().toLowerCase();
+  if (!_sessionEmail) return;
+  const remainingMs = getSessionRemainingMs(_sessionEmail);
+  if (remainingMs <= 0) {
+    _checkSessionExpiry();
+    return;
+  }
+  _idleTimer = setTimeout(_checkSessionExpiry, remainingMs);
+  _sessionCheckIv = setInterval(_checkSessionExpiry, 30 * 1000);
+  document.addEventListener('visibilitychange', _onSessionWake);
+  window.addEventListener('focus', _onSessionWake);
 }
 function _stopIdleWatcher() {
   clearTimeout(_idleTimer);
-  _IDLE_EVS.forEach(ev => document.removeEventListener(ev, _resetIdle));
+  clearInterval(_sessionCheckIv);
+  _idleTimer = null;
+  _sessionCheckIv = null;
+  document.removeEventListener('visibilitychange', _onSessionWake);
+  window.removeEventListener('focus', _onSessionWake);
 }
 function _lockContextMenu(isAdmin) {
   if (_securityLocked) return;
@@ -542,7 +568,7 @@ function enterApp(user) {
   _initMobileSidebar();
   _initCommandPaletteShortcuts();
   _stopIdleWatcher();
-  _startIdleWatcher();
+  _startIdleWatcher(user);
   _lockContextMenu(user.role === 'Admin');
   _initCPBanner();
 }

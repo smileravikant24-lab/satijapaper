@@ -1,21 +1,68 @@
 import {
   auth, db,
   signInWithEmailAndPassword, signOut, sendPasswordResetEmail, onAuthStateChanged,
-  browserSessionPersistence, setPersistence,
+  browserLocalPersistence, setPersistence,
   doc, getDoc, setDoc
 } from './firebase.js';
 
 import { DEFAULT_ADMIN_EMAIL } from '../config.js?v=20261204_sec1';
 import { getDeviceFingerprint } from '../security/auth-shield.js?v=20261205_noblock1';
 
+export const DEFAULT_SESSION_TIMEOUT_MS = 8 * 60 * 60 * 1000; // 8 hours
+export const SHORT_SESSION_TIMEOUT_MS   = 30 * 60 * 1000;     // 30 minutes
+export const SHORT_SESSION_EMAIL        = 'pranavsatija@satijapaper.com';
+const SESSION_META_KEY = '_sp_session_meta';
+
+export const getSessionMaxDurationMs = email =>
+  String(email || '').trim().toLowerCase() === SHORT_SESSION_EMAIL
+    ? SHORT_SESSION_TIMEOUT_MS
+    : DEFAULT_SESSION_TIMEOUT_MS;
+
+function readSessionMeta() {
+  try {
+    const raw = localStorage.getItem(SESSION_META_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export function markSessionStarted(email, startMs = Date.now()) {
+  const emailLower = String(email || '').trim().toLowerCase();
+  if (!emailLower) return null;
+  const parsed = Number(startMs);
+  const loginAt = Number.isFinite(parsed) && parsed > 0 ? parsed : Date.now();
+  const maxMs = getSessionMaxDurationMs(emailLower);
+  const meta = { email: emailLower, loginAt, expiresAt: loginAt + maxMs };
+  try { localStorage.setItem(SESSION_META_KEY, JSON.stringify(meta)); } catch (_) {}
+  return meta;
+}
+
+export function getSessionRemainingMs(email, fallbackSignInMs) {
+  const emailLower = String(email || '').trim().toLowerCase();
+  if (!emailLower) return 0;
+  const maxMs = getSessionMaxDurationMs(emailLower);
+  const now = Date.now();
+  let meta = readSessionMeta();
+  if (!meta || meta.email !== emailLower || !Number.isFinite(Number(meta.loginAt))) {
+    const parsedFallback = Number(fallbackSignInMs);
+    const startAt = Number.isFinite(parsedFallback) && parsedFallback > 0 ? parsedFallback : now;
+    meta = markSessionStarted(emailLower, startAt);
+  }
+  const deadline = Number(meta.loginAt) + maxMs;
+  return Math.max(0, deadline - now);
+}
 
 export const emailToId = email =>
 email.toLowerCase().replace(/[^a-z0-9]/g, '_');
 export const login = async (email, password) => {
-  await setPersistence(auth, browserSessionPersistence);
-  return signInWithEmailAndPassword(auth, email, password);
+  await setPersistence(auth, browserLocalPersistence);
+  const cred = await signInWithEmailAndPassword(auth, email, password);
+  markSessionStarted(cred.user?.email || email, Date.now());
+  return cred;
 };
 export const logout = async () => {
+  try { localStorage.removeItem(SESSION_META_KEY); } catch (_) {}
   try { localStorage.setItem('_sp_sm_logout_ts', String(Date.now())); } catch (_) {}
   return signOut(auth);
 };

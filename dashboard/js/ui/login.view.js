@@ -1,5 +1,5 @@
 import { $ }                              from './dom.js';
-import { login, resetPassword, logout }   from '../services/auth.service.js?v=20261205_noblock1';
+import { login, resetPassword, logout }   from '../services/auth.service.js?v=20261205_sess1';
 import { showToast }                      from './dom.js';
 import {
   assertCanAttemptLogin,

@@ -1,5 +1,5 @@
 import { FUNCTION_URL } from '../config.js';
-import { getIdToken }   from './auth.service.js?v=20261205_noblock1';
+import { getIdToken }   from './auth.service.js?v=20261205_sess1';
 import { LINK_META }    from '../data.js?v=20261205_dac1';
 
 export async function resolveProcessUrl(procName, linkType){

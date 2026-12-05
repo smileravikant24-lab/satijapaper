@@ -1,9 +1,9 @@
 import { state }                        from './state.js';
-import { onAuth, fetchOrCreateProfile } from './services/auth.service.js?v=20261205_noblock1';
+import { onAuth, fetchOrCreateProfile, getSessionRemainingMs, logout } from './services/auth.service.js?v=20261205_sess1';
 import {
   handleLogin, handleLogout, forgotPass, togglePwd,
   showLoginScreen, showCheckingSession, showAuthError
-}                                       from './ui/login.view.js?v=20261205_noblock1';
+}                                       from './ui/login.view.js?v=20261205_sess1';
 import {
   initAuthShield,
   generateLoginCaptcha,
@@ -22,6 +22,7 @@ Object.assign(window, {
 });
 
 let _preserveAuthError = false;
+let _sessionExpiredNotice = false;
 
 initAuthShield();
 showCheckingSession();
@@ -36,16 +37,26 @@ window.addEventListener('storage', e => {
 onAuth(async fbUser => {
   if (!fbUser) {
     state.curUser = null;
-    showLoginScreen({ keepMessages: _preserveAuthError });
+    showLoginScreen({ keepMessages: _preserveAuthError || _sessionExpiredNotice });
+    if (_sessionExpiredNotice) {
+      showAuthError('Session expired. Please sign in again.');
+      _sessionExpiredNotice = false;
+    }
     _preserveAuthError = false;
     renderLockUI();
     return;
   }
   try {
+    const fbSignInMs = fbUser.metadata?.lastSignInTime ? Date.parse(fbUser.metadata.lastSignInTime) : NaN;
+    if (getSessionRemainingMs(fbUser.email, fbSignInMs) <= 0) {
+      _sessionExpiredNotice = true;
+      await logout();
+      return;
+    }
     const profile = await fetchOrCreateProfile(fbUser);
     clearFailuresOnSuccess();
     // Dynamically load the dashboard application ONLY after login & authorization are verified!
-    const { startDashboard } = await import('./app.js?v=20261205_dac1');
+    const { startDashboard } = await import('./app.js?v=20261205_sess1');
     startDashboard(profile);
   } catch (err) {
     console.error('Authorization denied:', err);

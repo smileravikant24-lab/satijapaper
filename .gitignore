@@ -4,4 +4,6 @@ serviceAccountKey.json
 *.env
 .env*
 *.gs
+test/
+tests/
 
