@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Pending payments · Satija Paper</title>
+
+<!-- ── AUTH VERIFICATION GATE (Blocks Direct / Unauthorized Access) ── -->
+<script>
+(function() {
+  // Local development bypass
+  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    return;
+  }
+
+  const TICKET_MAX_AGE_MS = 60 * 1000; // 60 seconds handoff window
+  const DASHBOARD_URL = "https://satijapaper.com/dashboard/";
+
+  // 1. If this tab was already verified in this session, allow it
+  if (sessionStorage.getItem('sp_crm_pending_authorized') === 'true' || sessionStorage.getItem('sp_wms_authorized') === 'true') {
+    return;
+  }
+
+  let authorized = false;
+
+  // 2. Check localStorage handoff ticket (set when clicking from Dashboard)
+  try {
+    const rawTicket = localStorage.getItem('sp_crm_pending_access_ticket') || localStorage.getItem('sp_wms_access_ticket');
+    if (rawTicket) {
+      const ticket = JSON.parse(rawTicket);
+      if (ticket && ticket.t && (Date.now() - ticket.t < TICKET_MAX_AGE_MS)) {
+        authorized = true;
+        if (ticket.u) {
+          sessionStorage.setItem('sp_crm_pending_user_email', ticket.u);
+        }
+        localStorage.removeItem('sp_crm_pending_access_ticket');
+        localStorage.removeItem('sp_wms_access_ticket');
+      }
+    }
+  } catch(e) {}
+
+  // 3. Fallback: Check auth_ticket in URL query params
+  if (!authorized) {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const authTicket = params.get('auth_ticket');
+      if (authTicket) {
+        const parts = atob(decodeURIComponent(authTicket)).split(':');
+        const ticketTime = parseInt(parts[0], 10);
+        const ticketUser = parts[1] || '';
+        if (ticketTime && (Date.now() - ticketTime < TICKET_MAX_AGE_MS)) {
+          authorized = true;
+          if (ticketUser) {
+            sessionStorage.setItem('sp_crm_pending_user_email', ticketUser);
+          }
+        }
+      }
+    } catch(e) {}
+  }
+
+  // 4. Decision: If authorized, grant session and remove only auth_ticket
+  if (authorized) {
+    sessionStorage.setItem('sp_crm_pending_authorized', 'true');
+    if (window.history && window.history.replaceState) {
+      const cleanParams = new URLSearchParams(window.location.search);
+      cleanParams.delete('auth_ticket');
+      const qs = cleanParams.toString();
+      const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + (window.location.hash || '');
+      window.history.replaceState(null, document.title, cleanUrl);
+    }
+  } else {
+    // NOT AUTHORIZED! Prevent UI rendering and kick to Dashboard login immediately
+    document.documentElement.style.display = 'none';
+    window.location.replace(DASHBOARD_URL);
+  }
+})();
+</script>
+
+<!-- Security & Anti-DevTools Protection -->
+<script>
+(function() {
+  document.addEventListener('contextmenu', function(e) {
+    var tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+      e.preventDefault();
+      return false;
+    }
+  }, { capture: true });
+
+  document.addEventListener('keydown', function(e) {
+    if (
+      e.key === 'F12' ||
+      ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I', 'i', 'J', 'j', 'C', 'c'].includes(e.key)) ||
+      ((e.ctrlKey || e.metaKey) && ['u', 'U', 's', 'S'].includes(e.key))
+    ) {
+      e.preventDefault();
+      return false;
+    }
+  }, { capture: true });
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#12211b; --ink2:#53625a; --ink3:#8a968f;
+  --brand:#17703f; --brand-deep:#0d4527; --brand-tint:#e7f0e9;
+  --paper:#f6f5f0; --card:#fff; --rule:#ded9cd;
+  --red:#a8321e; --red-tint:#f8e9e6;
+  --amber:#a3660f; --amber-tint:#faf0e0;
+  --blue:#2a5c7a; --violet:#5b4a86;
+  --w:1240px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font:400 15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+h1,h2,h3{font-family:Archivo,"IBM Plex Sans",system-ui,sans-serif;font-weight:600;margin:0;letter-spacing:-.01em}
+button,select,input{font:inherit;color:inherit}
+a{color:var(--brand-deep)}
+.wrap{max-width:var(--w);margin:0 auto;padding:0 20px}
+
+/* ---------- masthead ---------- */
+.masthead{background:var(--brand-deep);color:#eef3ef;border-bottom:3px solid var(--brand)}
+.masthead .wrap{display:flex;align-items:center;gap:16px;min-height:66px;flex-wrap:wrap}
+.logo{height:36px;width:auto;background:#fff;border-radius:3px;padding:3px 6px}
+.mast-title{font-family:Archivo;font-weight:600;font-size:17px;line-height:1.2}
+.mast-sub{font-size:12.5px;color:#a9c4b4}
+.mast-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.btn{
+  background:transparent;border:1px solid #4a7a60;color:#eef3ef;border-radius:4px;
+  padding:7px 13px;font-size:13.5px;cursor:pointer;transition:background .12s
+}
+.btn:hover{background:#17703f}
+.btn:focus-visible{outline:2px solid #9fd6b4;outline-offset:2px}
+.btn-solid{background:var(--brand);border-color:var(--brand)}
+
+/* ---------- headline figure ---------- */
+.hero{padding:30px 0 24px;border-bottom:1px solid var(--rule)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px;align-items:end}
+.hero-label{font-size:13.5px;color:var(--ink2);margin-bottom:2px}
+.hero-figure{font-family:Archivo;font-weight:700;font-size:clamp(40px,7vw,66px);line-height:1;letter-spacing:-.03em}
+.hero-note{font-size:13.5px;color:var(--ink2);margin-top:10px;max-width:56ch}
+.hero-note b{font-weight:600;color:var(--ink)}
+
+.splitbar{display:flex;height:34px;border-radius:3px;overflow:hidden;border:1px solid var(--rule)}
+.splitbar span{display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;font-weight:500;min-width:0;overflow:hidden;white-space:nowrap}
+.seg-FMS{background:var(--brand)}
+.seg-Split{background:var(--blue)}
+.seg-Manually{background:var(--violet)}
+.splitkey{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:13px}
+.splitkey div{display:flex;gap:7px;align-items:baseline}
+.dot{width:9px;height:9px;border-radius:2px;display:inline-block;transform:translateY(-1px)}
+.splitkey b{font-weight:600}
+.splitkey span.mut{color:var(--ink2)}
+
+/* ---------- week strip ---------- */
+.week{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--rule);background:var(--card);padding:0}
+.week div{flex:1 1 150px;padding:8px 18px;border-right:1px solid var(--rule);
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.week div:last-child{border-right:0}
+.week .k{font-size:12px;color:var(--ink2);line-height:1.35}
+.week .v{font-family:Archivo;font-weight:600;font-size:16.5px;white-space:nowrap}
+.v.warn{color:var(--red)}
+
+/* ---------- controls ---------- */
+.controls{
+  position:sticky;top:0;z-index:20;background:var(--paper);
+  border-bottom:1px solid var(--rule);
+  padding:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center
+}
+.controls input[type=search],.controls select{
+  background:var(--card);border:1px solid var(--rule);border-radius:3px;padding:8px 10px;font-size:14px
+}
+.controls input[type=search]{flex:1 1 230px;min-width:0}
+.controls .spacer{flex:1 1 auto}
+.count{font-size:13.5px;color:var(--ink2)}
+.ghost{background:var(--card);border:1px solid var(--rule);border-radius:3px;padding:8px 12px;font-size:13.5px;cursor:pointer}
+.ghost:hover{border-color:var(--ink3)}
+.ghost[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* ---------- ledger entries ---------- */
+.ledger{display:grid;gap:10px;padding:18px 0 40px}
+.group-head{
+  display:flex;justify-content:space-between;align-items:baseline;gap:14px;
+  padding:11px 14px;background:var(--ink);color:#fff;border-radius:3px;margin-top:10px
+}
+.group-head h3{font-size:14.5px;color:#fff}
+.group-head .g-amt{font-family:Archivo;font-weight:600}
+.group-head .g-n{font-size:12.5px;color:#b9c4bd;margin-left:8px;font-family:"IBM Plex Sans"}
+
+.entry{
+  background:var(--card);border:1px solid var(--rule);border-radius:3px;
+  border-left:4px solid var(--brand);padding:14px 16px;
+  display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr) minmax(0,1.1fr);
+  gap:14px 22px;align-items:start
+}
+.entry.src-Split{border-left-color:var(--blue)}
+.entry.src-Manually{border-left-color:var(--violet)}
+.entry.late{background:#fffcfb}
+.who .nm{font-family:Archivo;font-weight:600;font-size:15.5px;line-height:1.25}
+.who .meta{font-size:12.5px;color:var(--ink2);margin-top:3px;line-height:1.55}
+.who .meta i{font-style:normal;color:var(--ink3)}
+.tag{
+  display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;border-radius:2px;
+  background:var(--brand-tint);color:var(--brand-deep);margin-right:6px;vertical-align:1px
+}
+.tag.t-Split{background:#e3edf3;color:#1d4359}
+.tag.t-Manually{background:#eceaf4;color:#413466}
+
+.money{display:grid;gap:3px;align-content:start}
+.mrow{display:flex;justify-content:space-between;align-items:baseline;gap:14px;font-size:13px;
+  color:var(--ink2);border-bottom:1px dotted var(--rule);padding-bottom:3px}
+.mrow b{font-weight:600;color:var(--ink)}
+.mrow.got b{color:var(--brand)}
+.mrow.bal{border-bottom:0;padding-top:3px}
+.mrow.bal span{font-weight:600;color:var(--ink)}
+.mrow.bal b{font-family:Archivo;font-size:19px;font-weight:700;line-height:1.15}
+.mrow.bal b.late{color:var(--red)}
+.mrow.miss b{color:var(--amber);font-weight:600}
+.mrow.said b{color:var(--amber);font-weight:600}
+.mrow.said span{color:var(--amber)}
+
+.state .pill{
+  display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:2px;
+  background:#eceae2;color:var(--ink2)
+}
+.state .pill.hot{background:var(--red-tint);color:var(--red)}
+.state .pill.done{background:var(--brand-tint);color:var(--brand-deep)}
+.state .pill.warm{background:var(--amber-tint);color:var(--amber)}
+.state .step{font-size:12.5px;color:var(--ink2);margin-top:5px;line-height:1.5}
+
+.trail{grid-column:1/-1;border-top:1px dashed var(--rule);padding-top:11px;display:grid;gap:7px}
+.note{display:grid;grid-template-columns:78px minmax(0,1fr);gap:12px;font-size:13.5px;align-items:baseline}
+.note .st{font-size:11px;font-weight:600;color:var(--ink3);padding-top:2px}
+.note .tx{color:var(--ink);word-break:break-word}
+.note .dt{color:var(--ink3);font-size:12px;margin-left:6px;white-space:nowrap}
+.note mark{padding:0 4px;border-radius:2px;font-weight:600}
+.note mark.m-in{background:#dcefe2;color:#0f5230}
+.note mark.m-due{background:#f8e2dd;color:#8c2a19}
+.note mark.m-soon{background:#eae7f2;color:#40337a}
+.note mark.m-none{background:#fbeecb;color:#6f4405}
+.trail .none{font-size:13px;color:var(--ink3);font-style:italic}
+
+/* ---------- gate / states ---------- */
+.state-msg{padding:60px 0;text-align:center;color:var(--ink2)}
+.state-msg h2{font-size:19px;margin-bottom:8px;color:var(--ink)}
+.gate{max-width:430px;margin:70px auto;background:var(--card);border:1px solid var(--rule);border-radius:4px;padding:28px 30px}
+.gate h2{font-size:19px;margin-bottom:6px}
+.gate p{font-size:14px;color:var(--ink2);line-height:1.6;margin:0}
+.pwbox{display:flex;gap:8px;margin:16px 0 12px}
+.gate input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--rule);border-radius:3px;font-size:15px}
+.gate .pwbox button{width:auto;flex:0 0 auto;background:var(--paper);color:var(--ink2);border:1px solid var(--rule);padding:0 14px;font-size:13.5px}
+.gate .pwbox button:hover{background:#eceae2;color:var(--ink)}
+.gate button{background:var(--brand);color:#fff;border:0;border-radius:3px;padding:11px 20px;font-size:14.5px;cursor:pointer;width:100%}
+.gate button:hover{background:var(--brand-deep)}
+.gate code{background:var(--paper);padding:2px 5px;border-radius:2px;font-size:13px}
+.err{background:var(--red-tint);border:1px solid #e6bfb7;color:var(--red);padding:11px 13px;border-radius:3px;font-size:13.5px;margin:14px 0}
+
+footer{border-top:1px solid var(--rule);padding:20px 0 34px;font-size:12.5px;color:var(--ink2)}
+footer p{margin:0 0 5px;max-width:78ch}
+footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-decoration:underline;cursor:pointer;font-size:12.5px}
+
+/* ---------- responsive ---------- */
+@media (max-width:900px){
+  .hero-grid{grid-template-columns:1fr;gap:22px}
+  .entry{grid-template-columns:1fr;gap:10px}
+  .controls{position:static}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- print: the weekly sheet for the owner ---------- */
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff;font-size:10.5pt}
+  .masthead{background:#fff;color:var(--ink);border-bottom:2px solid var(--brand)}
+  .mast-sub{color:var(--ink2)}
+  .mast-actions,.controls,footer button{display:none!important}
+  .entry,.group-head,.week{break-inside:avoid;page-break-inside:avoid}
+  .week,.entry{border-color:#ccc}
+  footer{border-color:#ccc}
+}
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <img class="logo" src="https://lh3.googleusercontent.com/d/1yncNH52_uB8UKEaz6ut1eoqqMwN0gnEl" alt="Satija Paper" onerror="this.style.display='none'">
+    <div>
+      <div class="mast-title">Pending payments</div>
+      <div class="mast-sub" id="stamp">Locked</div>
+    </div>
+    <div class="mast-actions" id="actions" hidden>
+      <button class="btn" id="btnCsv">Download CSV</button>
+      <button class="btn" id="btnPrint">Print report</button>
+      <button class="btn btn-solid" id="btnRefresh">Refresh</button>
+      <button class="btn" id="btnSignout" title="Forget the passcode on this device">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main id="app"></main>
+
+<script>
+/* ================================================================
+   SETUP — fill this in once and the dashboard never asks again.
+   Paste the Apps Script Web App URL that ends with /exec.
+   ================================================================ */
+const API_URL = "https://script.google.com/macros/s/AKfycbwChxAgcq4_27Yob_kqaPARm-0XSFillNr7mIs3GhZ_fnCuXBsLxtF9eZSnyIWRrqt_/exec";
+
+/* The passcode is NOT stored in this file. It is typed once per browser
+   and kept locally, then turned into a daily token before every request. */
+
+const app     = document.getElementById('app');
+const stamp   = document.getElementById('stamp');
+const actions = document.getElementById('actions');
+const STORE   = 'satija_pp_key';
+
+let DATA = null, PASS = '';
+const state = { q:'', src:'', person:'', bucket:'', sort:'out', group:false, useRemarks:true, week:'', tw:'' };
+
+const BUCKETS = [
+  {id:'notdue', label:'Not due yet',   test:d => d !== null && d < 0},
+  {id:'d7',     label:'1 to 7 days',   test:d => d !== null && d >= 0 && d <= 7},
+  {id:'d15',    label:'8 to 15 days',  test:d => d !== null && d > 7  && d <= 15},
+  {id:'d30',    label:'16 to 30 days', test:d => d !== null && d > 15 && d <= 30},
+  {id:'d60',    label:'31 to 60 days', test:d => d !== null && d > 30 && d <= 60},
+  {id:'d60p',   label:'Over 60 days',  test:d => d !== null && d > 60}
+];
+
+/* ---------------- formatting ---------------- */
+const inr     = n => '₹' + Math.round(n || 0).toLocaleString('en-IN');
+const compact = n => {
+  n = n || 0;
+  if (n >= 1e7) return '₹' + (n / 1e7).toFixed(2) + ' Cr';
+  if (n >= 1e5) return '₹' + (n / 1e5).toFixed(2) + ' L';
+  return inr(n);
+};
+const esc = s => String(s == null ? '' : s)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const bucketOf = d => (BUCKETS.find(b => b.test(d)) || {}).id || 'unknown';
+const sum = (arr, f) => arr.reduce((t, x) => t + (f(x) || 0), 0);
+
+/* Pooja often writes the figure inside the remark — "7 LAK AAYE HAI",
+   "223020 RED", "60160 ITNI BAKI HAI". The number alone does not say whether
+   the money came in or is still owed, so the words around it decide. */
+const MONEY_SRC =
+  '(₹\\s?[\\d,]+(?:\\.\\d+)?' +
+  '|\\b\\d+(?:\\.\\d+)?\\s*(?:LAKHS|LAKH|LAKS|LAK|LACS|LAC|CRORES|CRORE|CR|THOUSAND|HAZAR|HAJAR|HZR|K)\\b' +
+  '|\\b\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d+)?\\b' +
+  '|\\b\\d{4,}(?:\\.\\d+)?\\b)';
+const UNITS = { LAKH:1e5, LAKHS:1e5, LAK:1e5, LAKS:1e5, LAC:1e5, LACS:1e5,
+                CR:1e7, CRORE:1e7, CRORES:1e7,
+                THOUSAND:1e3, HAZAR:1e3, HAJAR:1e3, HZR:1e3, K:1e3 };
+
+/* money already in hand */
+const CAME_IN = /(AA\s?GAY|AA\s?GY|AAYE|AAYA|AAYI|MIL\s?GAY|MILE|KIYE|KAR\s?DIY|KARWA\s?DIY|DE\s?DIY|DIYE|CLEAR|RECEIV|CREDIT|TRANSFER|BHEJ\s?DIY|PAID)/i;
+/* money still owed */
+const STILL_DUE = /(BAKI|BACHA|\bRED\b|PENDING|MAGN|MANGN|LENI|LENA|DENA|CHAHIYE|\bDUE\b|KARWANA|KARNA|REH\s?GAY)/i;
+/* a promise, not a receipt — "AAYE GE", "KAR DENGE", "HO JAYEGA" */
+const PROMISED = /(AAYE\s?GE|AAYEN\s?GE|AAEN?GE|AA\s?JAY|AA\s?JAEG|KAR\s?DEN?GE|KARWA\s?DEN?GE|DE\s?DEN?GE|BHEJ\s?DEN?GE|HO\s?JAY|KARWATE|KARTE\s?HAI|DEN?GE)/i;
+/* dates written inside remarks — "30-08 2026", "21/08/2026" — are never amounts */
+const DATE_SRC = '\\b\\d{1,2}\\s?[-/.]\\s?\\d{1,2}(?:\\s?[-/.]\\s?\\d{2,4})?\\b|\\b(?:19[5-9]\\d|20[0-4]\\d)\\b';
+
+function toValue(raw) {
+  const m = String(raw).replace(/₹/g, '').trim().match(/^([\d,]+(?:\.\d+)?)\s*([A-Za-z]*)$/);
+  if (!m) return 0;
+  const n = parseFloat(m[1].replace(/,/g, ''));
+  return isNaN(n) ? 0 : n * (UNITS[(m[2] || '').toUpperCase()] || 1);
+}
+
+/** Marks up one remark and returns any figures that read as money received. */
+function readRemark(text) {
+  const t = String(text || '');
+
+  const dates = [];
+  const dre = new RegExp(DATE_SRC, 'gi');
+  let d;
+  while ((d = dre.exec(t)) !== null) dates.push([d.index, dre.lastIndex]);
+  const isDate = (a, b) => dates.some(r => a < r[1] && b > r[0]);
+
+  const re = new RegExp(MONEY_SRC, 'gi');
+  let html = '', last = 0, m;
+  const received = [], balances = [];
+  let figs = 0;
+  while ((m = re.exec(t)) !== null) {
+    if (isDate(m.index, re.lastIndex)) continue;          // it is a date, leave it alone
+
+    const after  = t.slice(re.lastIndex, re.lastIndex + 45);
+    const before = t.slice(Math.max(0, m.index - 25), m.index);
+    const hits = [['due', STILL_DUE.exec(after)], ['soon', PROMISED.exec(after)], ['in', CAME_IN.exec(after)]]
+      .filter(h => h[1]).sort((a, b) => a[1].index - b[1].index);
+
+    let kind = hits.length ? hits[0][0]
+      : STILL_DUE.test(before) ? 'due'
+      : PROMISED.test(before)  ? 'soon'
+      : CAME_IN.test(before)   ? 'in' : 'none';
+
+    html += esc(t.slice(last, m.index)) + `<mark class="m-${kind}">${esc(m[1])}</mark>`;
+    last = re.lastIndex;
+    const v = toValue(m[1]);
+    figs++;
+    if (kind === 'in' && v) received.push(v);
+    if (kind === 'due' && v) {                     // "ITNA BAKI HAI" — the figure is what is left to collect
+      const w = hits.length && hits[0][0] === 'due' ? hits[0][1][0] : (STILL_DUE.exec(before) || [''])[0];
+      if (BALANCE.test(w)) balances.push(v);
+    }
+  }
+  return { html: html + esc(t.slice(last)), received, balances, figs };
+}
+
+/* "PAYMENT AA GYI H" with no figure and no "baki" — the whole bill has been paid. */
+const BALANCE  = /(BAKI|BAAKI|BACHA|BCHA|\bRED\b|PENDING|REH\s?GAY)/i;
+const PAY_WORD = /(PAYMENT|PAYMNT|PMT|PAIMENT)/i;
+const PAY_DONE = /(AA\s?G[AY]\w*|AAY[AIE]\b|MIL\s?G[AY]\w*|MILE\b|RECEIVED?|CLEARED?|CREDITED|HO\s?G[AY]\w*)/i;
+const NEGATED  = /(\bNHI\b|\bNAHI\b|\bNAHIN\b|\bNHIN\b|\bNOT\b|\bNO\b|\bNA\b)/i;
+
+/** The latest remark that settles the matter: 'paid', 'open', or '' when no remark says either way. */
+function remarkVerdict(r) {
+  if (r._rv !== undefined) return r._rv;
+  let v = '';
+  r.remarks.forEach(n => {
+    const t = String(n.text || '');
+    if (!t) return;
+    const info = readRemark(t);
+    if (PAY_WORD.test(t) && PAY_DONE.test(t) && !info.figs && !STILL_DUE.test(t) && !PROMISED.test(t) && !NEGATED.test(t)) v = 'paid';
+    else if (STILL_DUE.test(t) || PROMISED.test(t) || NEGATED.test(t)) v = 'open';
+  });
+  return (r._rv = v);
+}
+const paidByRemark = r => !r.closed && remarkVerdict(r) === 'paid';
+
+/** The "baki" figure from the latest remark that states one, or null. */
+function remarkBalance(r) {
+  if (r._rb !== undefined) return r._rb;
+  let bal = null;
+  if (!r.closed) r.remarks.forEach(n => { const b = readRemark(n.text).balances; if (b.length) bal = b[b.length - 1]; });
+  return (r._rb = bal);
+}
+
+/**
+ * A figure in a remark usually restates the running total already sitting in
+ * Amount Received — "75584 ITNE PAYMENT AAYI HAI" when the sheet says 1,25,584
+ * received. Adding it on top double counts the same money. So the remark total
+ * is compared against the recorded figure and only the excess is used.
+ */
+/**
+ * A figure in a remark is sometimes the very receipt already typed into an
+ * Amount Received cell — "75584 ITNE PAYMENT AAYI HAI" next to a recorded
+ * 75584. Adding that again counts one payment twice. A figure that matches no
+ * recorded receipt is a separate payment nobody has entered yet, so it counts.
+ */
+function remarkStated(r) {
+  if (r._rs !== undefined) return r._rs;
+  if (r.closed) return (r._rs = 0);
+  const recorded = new Set((r.receipts || []).map(v => Math.round(v)));
+  const seen = new Set();
+  r.remarks.forEach(n => readRemark(n.text).received.forEach(v => {
+    const x = Math.round(v);
+    if (!recorded.has(x)) seen.add(x);          // already in the sheet, skip it
+  }));
+  let said = 0; seen.forEach(v => said += v);
+  return (r._rs = said);
+}
+
+function remarkReceived(r) {
+  if (r._rr !== undefined) return r._rr;
+  if (r.closed) return (r._rr = 0);          // Full Payment recorded — nothing left to work out
+  let extra = remarkStated(r);
+  if (r.amount) extra = Math.min(extra, Math.max(r.amount - r.received, 0));   // never below zero
+  return (r._rr = Math.round(extra));
+}
+
+/* Which calendar week a bill belongs to, from its invoice date. */
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function weekOf(r) {
+  if (r._wk !== undefined) return r._wk;
+  const p = String(r.invoiceDate || '').split('/');
+  if (p.length < 3) return (r._wk = null);
+  const d = new Date(+p[2], +p[1] - 1, +p[0]);
+  if (isNaN(d.getTime())) return (r._wk = null);
+
+  const start = new Date(d); start.setDate(d.getDate() - ((d.getDay() + 6) % 7));   // Monday
+  const end   = new Date(start); end.setDate(start.getDate() + 6);
+  const thu   = new Date(start); thu.setDate(start.getDate() + 3);
+  const jan4  = new Date(thu.getFullYear(), 0, 4);
+  const wk1   = new Date(jan4); wk1.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7));
+  const num   = 1 + Math.round((thu - wk1) / (7 * 864e5));
+  const show  = x => x.getDate() + ' ' + MON[x.getMonth()];
+
+  return (r._wk = { id: thu.getFullYear() + '-' + String(num).padStart(2, '0'),
+                    label: 'Week ' + num + ' · ' + show(start) + ' to ' + show(end),
+                    sort: start.getTime() });
+}
+
+/** Outstanding, with or without the remark figures counted in. */
+function outOf(r) {
+  if (r.closed) return 0;
+  if (!state.useRemarks) return r.outstanding;
+  if (paidByRemark(r)) return 0;
+  const calc = r.amount ? Math.max(r.outstanding - remarkReceived(r), 0) : null;
+  const bal  = remarkBalance(r);                       // "ITNA BAKI HAI" written in a remark
+  if (bal !== null) return calc !== null ? Math.min(bal, calc) : bal;
+  return calc !== null ? calc : r.outstanding;
+}
+
+/** Bills still owing: not closed in the sheet and not declared paid in a remark. */
+const openRows = () => DATA.rows.filter(r => !r.closed && !(state.useRemarks && paidByRemark(r)));
+
+/* ---------------- access ---------------- */
+async function dailyToken(pass) {
+  const day = new Date().toISOString().slice(0, 10);          // UTC date
+  const buf = new TextEncoder().encode(pass + '|' + day);
+  const dig = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(dig)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* sessionStorage, not localStorage: closing the browser clears it, so the
+   passcode is asked for again on the next visit. */
+function remember(pass) { try { sessionStorage.setItem(STORE, pass); } catch (e) {} }
+function recall()       { try { return sessionStorage.getItem(STORE) || ''; } catch (e) { return ''; } }
+function forget()       { try { sessionStorage.removeItem(STORE); localStorage.removeItem(STORE); } catch (e) {} }
+
+function start() {
+  if (!API_URL) return renderNoUrl();
+  if (!window.crypto || !crypto.subtle)
+    return renderGate('This page needs to run over https. Open the GitHub Pages link, not the file on disk.');
+  PASS = recall();
+  if (!PASS) return renderGate('');
+  load();
+}
+
+/* ---------------- data loading ---------------- */
+async function load() {
+  stamp.textContent = 'Loading…';
+  app.innerHTML = '<div class="state-msg wrap"><h2>Loading collections data…</h2>' +
+                  '<p>Reading the FMS, Split and Manually tabs.</p></div>';
+  let token;
+  try { token = await dailyToken(PASS); }
+  catch (e) { return renderGate('Could not build the access token in this browser.'); }
+
+  const url = API_URL + (API_URL.includes('?') ? '&' : '?') + 'token=' + token + '&v=' + Date.now();
+  fetch(url).then(r => r.json()).then(handle).catch(() => jsonp(url));
+}
+
+function jsonp(url) {
+  const cb = '__satija_' + Date.now();
+  window[cb] = d => { delete window[cb]; s.remove(); handle(d); };
+  const s = document.createElement('script');
+  s.src = url + '&callback=' + cb;
+  s.onerror = () => renderError('Could not reach the Apps Script web app. Check that the deployment access is set to "Anyone".');
+  document.body.appendChild(s);
+}
+
+function handle(d) {
+  if (d && d.code === 'AUTH') { forget(); PASS = ''; return renderGate('That passcode did not work.'); }
+  if (!d || !d.ok) return renderError((d && d.error) || 'The web app returned an unexpected response.');
+  remember(PASS);
+  DATA = d;
+  actions.hidden = false;                           // settled bills only show in the weekly view
+  stamp.textContent = 'Updated ' + d.generatedAt + ' · ' + openRows().length +
+                      ' open bills of ' + d.totalRecords + ' records';
+  render();
+}
+
+/* ---------------- filtering ---------------- */
+function visible() {
+  const q = state.q.trim().toLowerCase();
+  let base = state.tw === 'paid' ? DATA.rows.filter(r => r.paidThisWeek > 0) : openRows();
+  if (state.tw === 'nopay') base = base.filter(r => !r.paidThisWeek);
+  if (state.tw === 'fu')    base = base.filter(r => r.followedThisWeek);
+  if (state.tw === 'nofu')  base = base.filter(r => !r.followedThisWeek);
+
+  return base.filter(r => {
+    if (state.src && r.src !== state.src) return false;
+    if (state.person && r.person !== state.person) return false;
+    if (state.bucket && bucketOf(r.ageDays) !== state.bucket) return false;
+    if (state.week) { const w = weekOf(r); if (!w || w.id !== state.week) return false; }
+    if (q) {
+      const hay = [r.party, r.contact, r.phone, r.invoice, r.key, r.person, r.place,
+                   r.stageLabel, r.paymentStatus].join(' ').toLowerCase() +
+                  ' ' + r.remarks.map(x => x.text).join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort(cmp);
+}
+
+function cmp(a, b) {
+  if (state.sort === 'age')   return (b.ageDays ?? -9999) - (a.ageDays ?? -9999);
+  if (state.sort === 'party') return a.party.localeCompare(b.party);
+  return outOf(b) - outOf(a);
+}
+
+/* ---------------- render ---------------- */
+function render() {
+  const rows = visible();
+  app.innerHTML =
+    hero() +
+    '<div class="wrap">' + controls(rows) + '</div>' +
+    '<div class="wrap"><div class="ledger">' + ledger(rows) + '</div></div>' +
+    footerHtml();
+  wire();
+}
+
+function hero() {
+  const all = openRows();
+  const total = sum(all, r => outOf(r));
+  const bySrc = {};
+  all.forEach(r => { bySrc[r.src] = bySrc[r.src] || { label:r.srcLabel, amt:0, n:0 };
+                     bySrc[r.src].amt += outOf(r); bySrc[r.src].n++; });
+  const order = ['FMS','Split','Manually'].filter(k => bySrc[k]);
+  const segs = order.map(k => {
+    const pc = total ? bySrc[k].amt / total * 100 : 0;
+    return `<span class="seg-${k}" style="flex:0 0 ${pc.toFixed(2)}%">${pc > 9 ? compact(bySrc[k].amt) : ''}</span>`;
+  }).join('');
+  const key = order.map(k =>
+    `<div><span class="dot seg-${k}"></span><b>${esc(bySrc[k].label)}</b>
+     <span class="mut">${compact(bySrc[k].amt)} · ${bySrc[k].n} bills</span></div>`).join('');
+
+  const parties = new Set(all.map(r => r.party.trim().toUpperCase())).size;
+  const over30  = all.filter(r => r.ageDays !== null && r.ageDays > 30);
+  const noAmt   = all.filter(r => !r.amount);
+
+  return `<section class="hero"><div class="wrap"><div class="hero-grid">
+    <div>
+      <div class="hero-label">Money still to come in, across all three trackers</div>
+      <div class="hero-figure">${compact(total)}</div>
+      <p class="hero-note">
+        <b>${all.length}</b> open bills across <b>${parties}</b> parties.
+        <b>${compact(sum(over30, r => outOf(r)))}</b> of it is more than 30 days past due.
+        ${noAmt.length ? `<b>${noAmt.length}</b> item${noAmt.length > 1 ? 's have' : ' has'} no invoice value filled in the sheet, so the real figure is higher.` : ''}
+      </p>
+    </div>
+    <div>
+      <div class="splitbar">${segs}</div>
+      <div class="splitkey">${key}</div>
+    </div>
+  </div></div></section>`;
+}
+
+function controls(rows) {
+  const people = [...new Set(openRows().map(r => r.person).filter(Boolean))].sort();
+  const wmap = {};
+  openRows().forEach(r => { const w = weekOf(r); if (w) wmap[w.id] = w; });
+  const weeks = Object.values(wmap).sort((a, b) => b.sort - a.sort);
+  const opt = (v, l, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(l)}</option>`;
+  return `<div class="controls">
+    <input type="search" id="q" placeholder="Search party, invoice, phone or remark text" value="${esc(state.q)}">
+    <select id="src">${opt('', 'All three trackers', state.src)}
+      ${opt('FMS', 'Order to Delivery', state.src)}${opt('Split', 'Direct Dispatch', state.src)}${opt('Manually', 'Manual Entry', state.src)}</select>
+    <select id="person">${opt('', 'Every sales person', state.person)}${people.map(p => opt(p, p, state.person)).join('')}</select>
+    <select id="bucket">${opt('', 'Any age', state.bucket)}${BUCKETS.map(b => opt(b.id, b.label, state.bucket)).join('')}</select>
+    <select id="tw">${opt('', 'This week: everything', state.tw)}${opt('paid', 'Paid this week', state.tw)}${opt('nopay', 'No payment this week', state.tw)}${opt('fu', 'Followed up this week', state.tw)}${opt('nofu', 'No follow up this week', state.tw)}</select>
+    <select id="week">${opt('', 'Any bill week', state.week)}${weeks.map(w => opt(w.id, w.label, state.week)).join('')}</select>
+    <select id="sort">${opt('out', 'Biggest amount first', state.sort)}${opt('age', 'Oldest first', state.sort)}${opt('party', 'Party A to Z', state.sort)}</select>
+    <button class="ghost" id="grp" aria-pressed="${state.group}">Group by party</button>
+    <button class="ghost" id="rem" aria-pressed="${state.useRemarks}" title="Counts figures like '7 LAK AAYE HAI' as money received">Count remark amounts</button>
+    <span class="spacer"></span>
+    <span class="count">${rows.length} shown · ${compact(sum(rows, r => outOf(r)))}</span>
+  </div>`;
+}
+
+function ledger(rows) {
+  if (!rows.length) return `<div class="state-msg"><h2>Nothing matches these filters</h2>
+    <p>Clear the search box or set the age filter back to "Any age".</p></div>`;
+  if (!state.group) return rows.map(entry).join('');
+
+  const groups = {};
+  rows.forEach(r => { const k = r.party.trim().toUpperCase(); (groups[k] = groups[k] || []).push(r); });
+  return Object.entries(groups)
+    .sort((a, b) => sum(b[1], r => outOf(r)) - sum(a[1], r => outOf(r)))
+    .map(([k, list]) => `<div class="group-head"><h3>${esc(k)}<span class="g-n">${list.length} bill${list.length === 1 ? '' : 's'}</span></h3>
+      <span class="g-amt">${compact(sum(list, r => outOf(r)))}</span></div>` +
+      list.map(entry).join('')).join('');
+}
+
+function entry(r) {
+  const outs = outOf(r);
+  const said  = state.useRemarks ? remarkStated(r) : 0;
+  const extra = state.useRemarks ? remarkReceived(r) : 0;
+  const late = r.ageDays !== null && r.ageDays > 30;
+  const ageTxt = r.ageDays === null ? 'No due date in sheet'
+    : r.ageDays < 0 ? Math.abs(r.ageDays) + ' days left to pay'
+    : r.ageDays + ' days past due';
+  const pillCls = r.ageDays === null ? '' : r.ageDays > 30 ? 'hot' : r.ageDays > 0 ? 'warm' : '';
+
+  const meta = [r.contact, r.phone ? `<i>${esc(r.phone)}</i>` : '', r.place, r.person]
+    .filter(Boolean).join(' · ');
+  const ref = [
+    r.invoice ? 'Invoice ' + esc(r.invoice) : esc(r.key),
+    r.invoiceDate ? 'dated ' + esc(r.invoiceDate) : '',
+    r.dueDate ? 'due ' + esc(r.dueDate) : '',
+    r.terms ? esc(r.terms) : '',
+    r.mergedKeys ? 'entered ' + r.mergedKeys.length + ' times, merged' : ''
+  ].filter(Boolean).join(' · ');
+
+  const notes = r.remarks.length
+    ? r.remarks.map(n => `<div class="note"><span class="st">${esc(n.stage)}</span>
+        <span class="tx">${readRemark(n.text).html}${n.date ? `<span class="dt">${esc(n.date)}</span>` : ''}</span></div>`).join('')
+    : '<div class="none">No follow-up remark has been written for this one yet.</div>';
+
+  const money = r.closed
+    ? `<div class="mrow"><span>Invoice total</span><b>${r.amount ? inr(r.amount) : '—'}</b></div>
+       <div class="mrow got"><span>Received</span><b>${inr(r.received || r.amount)}</b></div>
+       <div class="mrow bal"><span>Outstanding</span><b>${inr(0)}</b></div>`
+    : r.amount
+    ? `<div class="mrow"><span>Invoice total</span><b>${inr(r.amount)}</b></div>
+       <div class="mrow ${r.received ? 'got' : ''}"><span>Received</span><b>${r.received ? inr(r.received) : '—'}</b></div>
+       ${said ? `<div class="mrow said"><span>Said in remarks</span><b>${inr(said)}</b></div>` : ''}
+       <div class="mrow bal"><span>Outstanding</span><b class="${late ? 'late' : ''}">${inr(outs)}</b></div>`
+    : `<div class="mrow miss"><span>Invoice total</span><b>Not filled in sheet</b></div>
+       <div class="mrow ${r.received ? 'got' : ''}"><span>Received</span><b>${r.received ? inr(r.received) : '—'}</b></div>
+       <div class="mrow bal"><span>Outstanding</span><b class="${late ? 'late' : ''}">${state.useRemarks && remarkBalance(r) !== null ? inr(outs) : 'Unknown'}</b></div>`;
+
+  return `<article class="entry src-${r.src} ${late ? 'late' : ''}">
+    <div class="who">
+      <div class="nm"><span class="tag t-${r.src}">${esc(r.srcLabel)}</span>${esc(r.party)}</div>
+      <div class="meta">${meta}</div>
+      <div class="meta">${ref}</div>
+    </div>
+    <div class="money">${money}
+      ${extra ? '<div class="mrow said"><span>Note</span><b>Read from remarks, not recorded</b></div>' : ''}
+    </div>
+    <div class="state">
+      <span class="pill ${r.closed ? 'done' : pillCls}">${r.closed ? 'Paid in full' + (r.paidOn ? ' on ' + esc(r.paidOn) : '') : esc(ageTxt)}</span>
+      <div class="step">${esc(r.stageLabel)}${r.stagePlanned ? ' · planned ' + esc(r.stagePlanned) : ''}
+        ${r.stageOverdue > 0 ? ' · call is ' + r.stageOverdue + ' days late' : ''}</div>
+      ${r.paymentStatus ? `<div class="step">Payment noted as ${esc(r.paymentStatus)}</div>` : ''}
+    </div>
+    <div class="trail">${notes}</div>
+  </article>`;
+}
+
+function footerHtml() {
+  const skipped = Object.keys(DATA.skipped || {});
+  return `<footer><div class="wrap">
+    <p>Built from the FMS, Split and Manually tabs. An item counts as pending until a stage records
+    a full payment, so half payments stay on the list with the balance shown.</p>
+    <p>The FMS and Split tabs repeat the same invoice on several rows. Each invoice or PO number is
+    counted once here, which is why the totals are lower than a plain sum of the sheet.</p>
+    ${DATA.cancelled ? `<p>${DATA.cancelled} bill${DATA.cancelled > 1 ? 's are' : ' is'} left out because a remark says the order was cancelled.</p>` : ''}
+    ${skipped.length ? `<p>Could not read: ${esc(skipped.join(', '))}.</p>` : ''}
+    <p>Build 15 · a remark figure counts only when it is not already in an Amount Received cell.
+    A remark such as "PAYMENT AA GYI HAI" with no "baki" or promise marks the bill paid, and "ITNA BAKI HAI" sets the balance.</p>
+    <p><button id="signout">Sign out now</button></p>
+  </div></footer>`;
+}
+
+/* ---------------- interaction ---------------- */
+function wire() {
+  const q = document.getElementById('q');
+  if (q) q.oninput = e => {
+    state.q = e.target.value; const p = e.target.selectionStart; render();
+    const n = document.getElementById('q'); n.focus(); n.setSelectionRange(p, p);
+  };
+  const bind = (id, key) => { const el = document.getElementById(id);
+    if (el) el.onchange = e => { state[key] = e.target.value; render(); }; };
+  bind('src','src'); bind('person','person'); bind('bucket','bucket'); bind('sort','sort');
+  bind('week','week'); bind('tw','tw');
+
+  const g = document.getElementById('grp');
+  if (g) g.onclick = () => { state.group = !state.group; render(); };
+
+  const rm = document.getElementById('rem');
+  if (rm) rm.onclick = () => { state.useRemarks = !state.useRemarks; render(); };
+
+  const so = document.getElementById('signout');
+  if (so) so.onclick = signOut;
+}
+
+function signOut() {
+  forget(); PASS = ''; DATA = null;
+  actions.hidden = true; stamp.textContent = 'Locked';
+  renderGate('');
+}
+
+document.getElementById('btnRefresh').onclick = load;
+document.getElementById('btnSignout').onclick = signOut;
+document.getElementById('btnPrint').onclick = () => window.print();
+document.getElementById('btnCsv').onclick = () => {
+  if (!DATA) return;
+  const head = ['Source','Party','Contact','Phone','Sales person','Invoice / key','Invoice date',
+                'Due date','Invoice amount','Received (sheet)','Said in remarks','Outstanding','Days past due',
+                'Current step','Payment status','All remarks'];
+  const cell = v => '"' + String(v == null ? '' : v).replace(/"/g,'""') + '"';
+  const body = visible().map(r => [r.srcLabel, r.party, r.contact, r.phone, r.person,
+    r.invoice || r.key, r.invoiceDate, r.dueDate, r.amount, r.received,
+    state.useRemarks ? remarkStated(r) : 0, outOf(r),
+    r.ageDays, r.stageLabel, r.paymentStatus,
+    r.remarks.map(n => n.stage + ': ' + n.text).join(' | ')].map(cell).join(','));
+  const blob = new Blob(['\uFEFF' + [head.map(cell).join(','), ...body].join('\n')],
+                        { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'satija-pending-payments-' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+};
+
+/* ---------------- gate screens ---------------- */
+function renderGate(msg) {
+  actions.hidden = true;
+  stamp.textContent = 'Locked';
+  app.innerHTML = `<div class="gate">
+    <h2>Enter the passcode</h2>
+    <p>Ask the office for it. It is needed again each time the browser is closed.</p>
+    ${msg ? `<div class="err">${esc(msg)}</div>` : ''}
+    <div class="pwbox">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Passcode">
+      <button type="button" id="eye" aria-pressed="false">Show</button>
+    </div>
+    <button id="go">Open dashboard</button>
+  </div>`;
+  const pw = document.getElementById('pw');
+  const eye = document.getElementById('eye');
+  eye.onclick = () => {
+    const shown = pw.type === 'text';
+    pw.type = shown ? 'password' : 'text';
+    eye.textContent = shown ? 'Show' : 'Hide';
+    eye.setAttribute('aria-pressed', String(!shown));
+    pw.focus();
+  };
+  const go = () => { const v = pw.value.trim(); if (!v) return; PASS = v; load(); };
+  document.getElementById('go').onclick = go;
+  pw.onkeydown = e => { if (e.key === 'Enter') go(); };
+  pw.focus();
+}
+
+function renderNoUrl() {
+  app.innerHTML = `<div class="gate">
+    <h2>This copy is not set up yet</h2>
+    <p>Open <code>index.html</code>, find <code>const API_URL = ""</code> near the top of the script,
+       and paste the Apps Script web app URL that ends in <code>/exec</code>. Commit it and the
+       dashboard will connect on its own from then on.</p>
+  </div>`;
+}
+
+function renderError(msg) {
+  stamp.textContent = 'Could not load';
+  app.innerHTML = `<div class="wrap"><div class="err">${esc(msg)}</div>
+    <p style="font-size:14px;color:var(--ink2)">Open the web app URL directly in a browser tab. If it asks you
+    to sign in, redeploy it with <b>Execute as: Me</b> and <b>Who has access: Anyone</b>.</p></div>`;
+}
+
+start();
+</script>
+</body>
+</html>

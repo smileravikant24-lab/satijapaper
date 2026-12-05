@@ -1,5 +1,5 @@
 import { $ }                  from '../ui/dom.js';
-import { DB, LINK_META }      from '../data.js?v=20261205_sal1';
+import { DB, LINK_META }      from '../data.js?v=20261205_crm1';
 
 const getAvailableLinks = item =>
 Object.keys(LINK_META).filter(k => !!item.links[k]);
