@@ -188,7 +188,9 @@ export const DB = [
   {cat:"AdminMIS",name:"Office Door Key",
    pc:"-",solver:"-",exec:"-",links:{sheet:1}},
   {cat:"AdminMIS",name:"Salary System",
-   pc:"-",solver:"-",exec:"-",links:{salary:1}},
+   pc:"-",solver:"-",exec:"-",
+   urls:{salary:"https://satijapaper.com/salary/"},
+   links:{salary:1}},
 
   // ── G) TEAM / SUPPORT SYSTEM ──────────────────────────────────
   {cat:"Support",name:"Help Ticket",

@@ -1,4 +1,4 @@
-import { PRODUCTS } from '../data.js?v=20261205_aio2';
+import { PRODUCTS } from '../data.js?v=20261205_sal1';
 export function renderProducts(container) {
   container.innerHTML = '';
   container.style.display = 'block';   // override grid layout
