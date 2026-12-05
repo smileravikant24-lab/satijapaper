@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Satija Paper - Double A Calculator</title>
+
+    <!-- ── AUTH VERIFICATION GATE (Blocks Direct / Unauthorized Access) ── -->
+    <script>
+        (function() {
+            // Local development bypass
+            if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+                return;
+            }
+
+            const TICKET_MAX_AGE_MS = 60 * 1000; // 60 seconds handoff window
+            const DASHBOARD_URL = "https://satijapaper.com/dashboard/";
+
+            // 1. If this tab was already verified in this session, allow it
+            if (sessionStorage.getItem('sp_doublea_calc_authorized') === 'true' || sessionStorage.getItem('sp_wms_authorized') === 'true') {
+                return;
+            }
+
+            let authorized = false;
+
+            // 2. Check localStorage handoff ticket (set when clicking from Dashboard)
+            try {
+                const rawTicket = localStorage.getItem('sp_doublea_calc_access_ticket') || localStorage.getItem('sp_wms_access_ticket');
+                if (rawTicket) {
+                    const ticket = JSON.parse(rawTicket);
+                    if (ticket && ticket.t && (Date.now() - ticket.t < TICKET_MAX_AGE_MS)) {
+                        authorized = true;
+                        if (ticket.u) {
+                            sessionStorage.setItem('sp_doublea_calc_user_email', ticket.u);
+                        }
+                        localStorage.removeItem('sp_doublea_calc_access_ticket');
+                        localStorage.removeItem('sp_wms_access_ticket');
+                    }
+                }
+            } catch(e) {}
+
+            // 3. Fallback: Check auth_ticket in URL query params
+            if (!authorized) {
+                try {
+                    const params = new URLSearchParams(window.location.search);
+                    const authTicket = params.get('auth_ticket');
+                    if (authTicket) {
+                        const parts = atob(decodeURIComponent(authTicket)).split(':');
+                        const ticketTime = parseInt(parts[0], 10);
+                        const ticketUser = parts[1] || '';
+                        if (ticketTime && (Date.now() - ticketTime < TICKET_MAX_AGE_MS)) {
+                            authorized = true;
+                            if (ticketUser) {
+                                sessionStorage.setItem('sp_doublea_calc_user_email', ticketUser);
+                            }
+                        }
+                    }
+                } catch(e) {}
+            }
+
+            // 4. Decision: If authorized, grant session and remove only auth_ticket
+            if (authorized) {
+                sessionStorage.setItem('sp_doublea_calc_authorized', 'true');
+                if (window.history && window.history.replaceState) {
+                    const cleanParams = new URLSearchParams(window.location.search);
+                    cleanParams.delete('auth_ticket');
+                    const qs = cleanParams.toString();
+                    const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + (window.location.hash || '');
+                    window.history.replaceState(null, document.title, cleanUrl);
+                }
+            } else {
+                // NOT AUTHORIZED! Prevent UI rendering and kick to Dashboard login immediately
+                document.documentElement.style.display = 'none';
+                window.location.replace(DASHBOARD_URL);
+            }
+        })();
+    </script>
+
+    <!-- Security & Anti-DevTools Protection -->
+    <script>
+        (function() {
+            document.addEventListener('contextmenu', function(e) {
+                var tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+                if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+                    e.preventDefault();
+                    return false;
+                }
+            }, { capture: true });
+
+            document.addEventListener('keydown', function(e) {
+                if (
+                    e.key === 'F12' ||
+                    ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I', 'i', 'J', 'j', 'C', 'c'].includes(e.key)) ||
+                    ((e.ctrlKey || e.metaKey) && ['u', 'U', 's', 'S'].includes(e.key))
+                ) {
+                    e.preventDefault();
+                    return false;
+                }
+            }, { capture: true });
+        })();
+    </script>
+    
+    <!-- Title Bar Me Logo (Favicon) Lagane Ke Liye Yeh Line Add Ki Hai -->
+    <link rel="icon" type="image/png" href="logo.png" />
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-gray-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const incentiveSlabs = [
+            { id: 0, label: "5-9 Boxes", a1_existing: 100, a1_new: 200, a2_existing: 200, a2_new: 400, display: 200 },
+            { id: 1, label: "10-29 Boxes", a1_existing: 200, a1_new: 400, a2_existing: 400, a2_new: 800, display: 400 },
+            { id: 2, label: "30-49 Boxes", a1_existing: 600, a1_new: 1200, a2_existing: 1200, a2_new: 2400, display: 750 },
+            { id: 3, label: "50-99 Boxes", a1_existing: 1500, a1_new: 3000, a2_existing: 2000, a2_new: 4000, display: 1000 },
+            { id: 4, label: "100-249 Boxes", a1_existing: 3500, a1_new: 7000, a2_existing: 4000, a2_new: 8000, display: 1000 },
+            { id: 5, label: "250+ Boxes", a1_existing: 5000, a1_new: 10000, a2_existing: 10000, a2_new: 20000, display: 1000 },
+        ];
+
+        const FIXED_COST_PRICE_REAM = 210;
+        const REAMS_PER_BOX = 5;
+        const GST_RATE = 0.18;
+
+        const Calculator = () => {
+            const [accountType, setAccountType] = useState('existing');
+            const [selectedSlabIndex, setSelectedSlabIndex] = useState(0);
+            const [displaySupport, setDisplaySupport] = useState(false);
+            
+            const [inputPrice, setInputPrice] = useState('');
+            const [quantity, setQuantity] = useState('');
+            const [freight, setFreight] = useState('');
+
+            const [results, setResults] = useState({
+                effectiveRate: 0,
+                discountApplied: 0,
+                a1Incentive: 0,
+                a1IncentiveWoGst: 0,
+                a2Incentive: 0,
+                displayAmount: 0,
+                displayAmountWoGst: 0,
+                totalIncentive: 0,
+                totalIncentiveWoGst: 0,
+                salesMargin: 0,
+                netProfit: 0,
+                isProfitable: null
+            });
+
+            useEffect(() => {
+                const basePriceReam = parseFloat(inputPrice) || 0;
+                const discount = accountType === 'new' ? 16 : 8;
+                const effectiveRate = basePriceReam > 0 ? basePriceReam - discount : 0;
+
+                const currentSlab = incentiveSlabs[selectedSlabIndex];
+                const a1Inc = accountType === 'new' ? currentSlab.a1_new : currentSlab.a1_existing;
+                const a2Inc = accountType === 'new' ? currentSlab.a2_new : currentSlab.a2_existing;
+                const dispAmt = displaySupport ? currentSlab.display : 0;
+                const totalInc = a1Inc + a2Inc + dispAmt;
+
+                const a1IncWoGst = a1Inc - (a1Inc * GST_RATE);
+                const dispAmtWoGst = dispAmt - (dispAmt * GST_RATE);
+                const totalIncWoGst = a1IncWoGst + a2Inc + dispAmtWoGst;
+
+                const boxes = parseFloat(quantity) || 0;
+                const totalReams = boxes * REAMS_PER_BOX;
+                const fr = parseFloat(freight) || 0;
+
+                const salesMargin = effectiveRate > 0 ? (effectiveRate - FIXED_COST_PRICE_REAM) * totalReams : 0;
+                const profit = salesMargin + totalInc - fr;
+
+                setResults({
+                    effectiveRate, discountApplied: discount, a1Incentive: a1Inc, a1IncentiveWoGst: a1IncWoGst,
+                    a2Incentive: a2Inc, displayAmount: dispAmt, displayAmountWoGst: dispAmtWoGst,
+                    totalIncentive: totalInc, totalIncentiveWoGst: totalIncWoGst, salesMargin,
+                    netProfit: profit, isProfitable: (boxes > 0 || totalInc > 0) ? profit >= 0 : null
+                });
+            }, [accountType, selectedSlabIndex, displaySupport, inputPrice, quantity, freight]);
+
+            return (
+                <div className="min-h-screen py-8 px-4 font-sans">
+                    <div className="max-w-4xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden border-t-4 border-[#14532d]">
+                        
+                        {/* HEADER SECTION WITH LOGO */}
+                        <div className="bg-[#14532d] p-5 text-white flex flex-col md:flex-row items-center justify-center gap-4">
+                            <img 
+                                src="logo.png" 
+                                alt="Satija Paper Logo" 
+                                className="h-16 w-auto bg-white p-1 rounded-md shadow-sm"
+                                onError={(e) => { e.target.style.display = 'none'; }} 
+                            />
+                            <div className="text-center md:text-left">
+                                <h1 className="text-3xl font-bold tracking-wide">Satija Paper</h1>
+                                <p className="text-green-100 mt-1">Slab-Wise Combined Profit Calculator</p>
+                            </div>
+                        </div>
+
+                        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-8">
+                            
+                            {/* LEFT COLUMN */}
+                            <div className="space-y-5">
+                                <h2 className="text-xl font-bold text-[#1e3a8a] border-b-2 border-[#1e3a8a] pb-2">1. Incentive Specs</h2>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-1">Purchase Slab (Boxes)</label>
+                                        <select className="w-full border border-gray-300 rounded p-2 focus:ring-2 focus:ring-[#1e3a8a] focus:outline-none" value={selectedSlabIndex} onChange={(e) => setSelectedSlabIndex(Number(e.target.value))}>
+                                            {incentiveSlabs.map((slab) => (
+                                                <option key={slab.id} value={slab.id}>{slab.label}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-1">Account Type</label>
+                                        <select className="w-full border border-gray-300 rounded p-2 focus:ring-2 focus:ring-[#1e3a8a] focus:outline-none" value={accountType} onChange={(e) => setAccountType(e.target.value)}>
+                                            <option value="existing">Existing (-₹8)</option>
+                                            <option value="new">New (-₹16)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div className="bg-blue-50 p-3 rounded border border-blue-100">
+                                    <label className="flex items-center gap-2 cursor-pointer text-[#1e3a8a] font-medium">
+                                        <input type="checkbox" checked={displaySupport} onChange={(e) => setDisplaySupport(e.target.checked)} className="accent-[#1e3a8a] w-5 h-5" />
+                                        Apply Display Support
+                                    </label>
+                                </div>
+                                <div className="bg-gray-100 p-4 rounded-lg border border-gray-200">
+                                    <p className="text-sm font-bold text-gray-800 border-b pb-2 mb-2">Company Incentives (Fixed):</p>
+                                    <div className="flex justify-between text-sm text-gray-600 mb-1"><span>Account Maintenance, Acquistion (A1):</span> <span>₹{results.a1Incentive}</span></div>
+                                    <div className="flex justify-between text-sm text-gray-600 mb-1"><span>Retail Account Incentive (A2):</span> <span>₹{results.a2Incentive}</span></div>
+                                    <div className="flex justify-between text-sm text-gray-600 mb-2"><span>Display Support:</span> <span>₹{results.displayAmount}</span></div>
+                                    <div className="flex justify-between text-lg font-bold text-[#14532d] border-t pt-2 mt-1"><span>Total Incentive:</span> <span>₹{results.totalIncentive.toLocaleString()}</span></div>
+                                </div>
+                            </div>
+
+                            {/* RIGHT COLUMN */}
+                            <div className="space-y-5">
+                                <h2 className="text-xl font-bold text-[#14532d] border-b-2 border-[#14532d] pb-2">2. Sales & Profit Logic</h2>
+                                
+                                <div className="grid grid-cols-2 gap-4 bg-blue-50 p-3 rounded-lg border border-blue-200">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-[#1e3a8a] mb-1">Cost Price / Ream</label>
+                                        <input type="text" readOnly className="w-full border border-gray-300 rounded p-2 bg-gray-100 font-bold text-gray-500 cursor-not-allowed" value="₹210 (Fixed)" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-[#1e3a8a] mb-1">Effective Rate / Ream</label>
+                                        <input type="text" readOnly className="w-full border rounded p-2 bg-gray-200 font-bold text-gray-800" value={`₹${results.effectiveRate} (-₹${results.discountApplied})`} />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-1">Quantity (Boxes)</label>
+                                        <input type="number" placeholder="e.g. 10" className="w-full border rounded p-2 focus:ring-[#14532d]" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+                                        <p className="text-xs text-gray-500 mt-1">1 Box = 5 Reams</p>
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-1">Input Price / Ream</label>
+                                        <input type="number" placeholder="e.g. 230" className="w-full border rounded p-2 focus:ring-[#14532d]" value={inputPrice} onChange={(e) => setInputPrice(e.target.value)} />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-semibold text-gray-700 mb-1">Freight (Total ₹)</label>
+                                    <input type="number" placeholder="e.g. 500" className="w-full border rounded p-2 focus:ring-[#14532d]" value={freight} onChange={(e) => setFreight(e.target.value)} />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* RESULTS SECTION */}
+                        <div className="bg-gray-100 p-6 border-t border-gray-200">
+                            <div className={`p-6 rounded-lg text-center text-white shadow-md ${results.netProfit >= 0 ? 'bg-[#14532d]' : 'bg-red-600'}`}>
+                                <p className="text-lg opacity-90 uppercase tracking-widest mb-1">Final Net Profit / Loss</p>
+                                <p className="text-4xl font-extrabold">₹{results.netProfit.toLocaleString()}</p>
+                                {results.isProfitable !== null && (
+                                    <p className="mt-2 text-sm font-medium">
+                                        (Sales Margin + Total Incentives) - Freight
+                                    </p>
+                                )}
+                                <p className="mt-3 pt-3 border-t border-white/30 text-base font-semibold">
+                                    Total Incentive (W/o GST): ₹{results.totalIncentiveWoGst.toLocaleString(undefined, {maximumFractionDigits: 2})}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<Calculator />);
+    </script>
+</body>
+</html>
