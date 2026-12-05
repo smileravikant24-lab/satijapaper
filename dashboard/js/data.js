@@ -146,7 +146,7 @@ export const DB = [
    pc:"-",solver:"-",exec:"-",
    urls:{
      o2dManager:"https://satijapaper.com/aio-order/?mode=READONLY",
-     o2dPooja:"https://satijapaper.com/aio-order/",
+     o2dPooja:"https://satijapaper.com/aio-order/?user=POOJA",
      o2dPawan:"https://satijapaper.com/aio-order/?user=PAWAN",
      o2dSonu:"https://satijapaper.com/aio-order/?user=SONU"
    },
