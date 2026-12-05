@@ -143,7 +143,14 @@ export const DB = [
   {cat:"Accounts",name:"Petrol & Rider Form",
    pc:"Neha / Mukesh",solver:"Neha / Pranav",exec:"Sonu, Pawan...",links:{form:1,sheet:1}},
    {cat:"Accounts",name:"Order to Delivery (Courier & Sample Courier)",
-   pc:"-",solver:"-",exec:"-",links:{sheet:1,o2dManager:1,o2dPooja:1,o2dPawan:1,o2dSonu:1}},
+   pc:"-",solver:"-",exec:"-",
+   urls:{
+     o2dManager:"https://satijapaper.com/aio-order/?mode=READONLY",
+     o2dPooja:"https://satijapaper.com/aio-order/",
+     o2dPawan:"https://satijapaper.com/aio-order/?user=PAWAN",
+     o2dSonu:"https://satijapaper.com/aio-order/?user=SONU"
+   },
+   links:{sheet:1,o2dManager:1,o2dPooja:1,o2dPawan:1,o2dSonu:1}},
    {cat:"Accounts",name:"Bank Details",navTo:"BankDetails",
    pc:"-",solver:"-",exec:"-",links:{}},
 

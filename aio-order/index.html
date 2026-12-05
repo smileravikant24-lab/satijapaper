@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Satija Paper - FMS Portal</title>
+
+  <!-- ── AUTH VERIFICATION GATE (Blocks Direct / Unauthorized Access) ── -->
+  <script>
+    (function() {
+      // Local development bypass
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        return;
+      }
+
+      const TICKET_MAX_AGE_MS = 60 * 1000; // 60 seconds handoff window
+      const DASHBOARD_URL = "https://satijapaper.com/dashboard/";
+
+      // 1. If this tab was already verified in this session, allow it
+      if (sessionStorage.getItem('sp_aio_order_authorized') === 'true' || sessionStorage.getItem('sp_wms_authorized') === 'true') {
+        return;
+      }
+
+      let authorized = false;
+
+      // 2. Check localStorage handoff ticket (set when clicking from Dashboard)
+      try {
+        const rawTicket = localStorage.getItem('sp_aio_order_access_ticket') || localStorage.getItem('sp_wms_access_ticket');
+        if (rawTicket) {
+          const ticket = JSON.parse(rawTicket);
+          if (ticket && ticket.t && (Date.now() - ticket.t < TICKET_MAX_AGE_MS)) {
+            authorized = true;
+            if (ticket.u) {
+              sessionStorage.setItem('sp_aio_order_user_email', ticket.u);
+            }
+            localStorage.removeItem('sp_aio_order_access_ticket');
+            localStorage.removeItem('sp_wms_access_ticket');
+          }
+        }
+      } catch(e) {}
+
+      // 3. Fallback: Check auth_ticket in URL query params
+      if (!authorized) {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const authTicket = params.get('auth_ticket');
+          if (authTicket) {
+            const parts = atob(decodeURIComponent(authTicket)).split(':');
+            const ticketTime = parseInt(parts[0], 10);
+            const ticketUser = parts[1] || '';
+            if (ticketTime && (Date.now() - ticketTime < TICKET_MAX_AGE_MS)) {
+              authorized = true;
+              if (ticketUser) {
+                sessionStorage.setItem('sp_aio_order_user_email', ticketUser);
+              }
+            }
+          }
+        } catch(e) {}
+      }
+
+      // 4. Decision: If authorized, grant session and remove only auth_ticket (preserve ?user= / ?mode=)
+      if (authorized) {
+        sessionStorage.setItem('sp_aio_order_authorized', 'true');
+        if (window.history && window.history.replaceState) {
+          const cleanParams = new URLSearchParams(window.location.search);
+          cleanParams.delete('auth_ticket');
+          const qs = cleanParams.toString();
+          const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + (window.location.hash || '');
+          window.history.replaceState(null, document.title, cleanUrl);
+        }
+      } else {
+        // NOT AUTHORIZED! Prevent UI rendering and kick to Dashboard login immediately
+        document.documentElement.style.display = 'none';
+        window.location.replace(DASHBOARD_URL);
+      }
+    })();
+  </script>
+
+  <!-- Security & Anti-DevTools Protection -->
+  <script>
+    (function() {
+      document.addEventListener('contextmenu', function(e) {
+        var tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          e.preventDefault();
+          return false;
+        }
+      }, { capture: true });
+
+      document.addEventListener('keydown', function(e) {
+        if (
+          e.key === 'F12' ||
+          ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I', 'i', 'J', 'j', 'C', 'c'].includes(e.key)) ||
+          ((e.ctrlKey || e.metaKey) && ['u', 'U', 's', 'S'].includes(e.key))
+        ) {
+          e.preventDefault();
+          return false;
+        }
+      }, { capture: true });
+    })();
+  </script>
+  <style>
+    :root {
+      --primary: #1e40af;
+      --primary-hover: #1d4ed8;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #0f172a;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1400px; margin: 0 auto; }
+    .user-badge { background: #dbeafe; color: #1e40af; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; border: 1px solid #bfdbfe; }
+
+    .card { background: var(--card-bg); padding: 16px 20px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 15px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
+    .form-group label { font-size: 12px; font-weight: 600; color: #475569; }
+    select, input[type="text"], input[type="tel"], input[type="date"], textarea { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); font-size: 13px; outline: none; background: white; }
+    select:focus, input:focus, textarea:focus { border-color: var(--primary); }
+
+    .table-container { overflow-x: auto; overflow-y: auto; max-height: calc(100vh - 220px); background: var(--card-bg); border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    table { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed; min-width: 1100px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; overflow-wrap: break-word; word-break: break-word; }
+    th { background: #f1f5f9; font-weight: 600; color: #334155; position: sticky; top: 0; z-index: 10; }
+    tr:hover { background: #f8fafc; }
+
+    /* Table input & select constraints to prevent column overflow */
+    td select {
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
+      padding: 5px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 600;
+      color: #1e293b;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      white-space: nowrap;
+      background: white;
+      cursor: pointer;
+    }
+    td select:focus { border-color: var(--primary); outline: none; }
+    td input[type="file"], td input[type="date"], td input[type="text"] {
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+
+    /* Party Details Wrapping */
+    .party-cell {
+      word-break: break-word !important;
+      overflow-wrap: anywhere !important;
+      white-space: normal !important;
+      line-height: 1.35;
+    }
+
+    /* Orders table column widths (percentage-based for full-width) */
+    col.col-type     { width: 6%; }
+    col.col-invoice  { width: 11%; }
+    col.col-date     { width: 9%; }
+    col.col-amount   { width: 8%; }
+    col.col-party    { width: 22%; }
+    col.col-phone    { width: 8%; }
+    col.col-sales    { width: 8%; }
+    col.col-assign   { width: 14%; }
+    col.col-action   { width: 14%; }
+
+    .badge { padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; display: inline-block; }
+    .Pending   { background: #fef3c7; color: #92400e; }
+    .Uploaded  { background: #dcfce7; color: #166534; }
+    .ByCourier { background: #fff7ed; color: #9a3412; }
+    .type-sales    { background: #e0e7ff; color: #3730a3; }
+    .type-dispatch { background: #fae8ff; color: #86198f; }
+
+    .items-box { max-height: 80px; overflow-y: auto; white-space: pre-line; background: #f8fafc; padding: 6px; border-radius: 4px; font-size: 11px; border: 1px solid var(--border); line-height: 1.4; }
+
+    button { background: var(--primary); color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 600; }
+    button:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .link-btn { color: var(--primary); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+    .link-btn:hover { text-decoration: underline; }
+    .loader { text-align: center; padding: 30px; font-weight: 600; color: #64748b; }
+
+    /* Courier row highlight */
+    tr.courier-row { background: #fff7ed !important; }
+    tr.courier-row:hover { background: #ffedd5 !important; }
+
+    /* Sticky top bar */
+    .sticky-top { position: sticky; top: 0; z-index: 200; }
+
+    /* Tab navigation */
+    .tab-nav { background: var(--card-bg); border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 15px; padding: 8px 16px; display: flex; gap: 8px; align-items: center; }
+    .tab-btn { background: transparent; color: #64748b; border: none; padding: 8px 18px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: background 0.15s, color 0.15s; }
+    .tab-btn:hover { background: #f1f5f9; color: var(--primary); }
+    .tab-btn.active { background: var(--primary); color: white; }
+
+    /* Sticky filter bar (orders) */
+    .sticky-filter { position: sticky; top: 62px; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.10); }
+
+    /* Sample form */
+    .sample-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .sample-form-grid .full-width { grid-column: 1 / -1; }
+    textarea.remarks-box { width: 100%; min-height: 80px; resize: vertical; font-family: inherit; }
+    .submit-row { display: flex; justify-content: flex-end; gap: 10px; align-items: center; }
+    .submit-success { color: #166534; font-size: 13px; font-weight: 600; background: #dcfce7; padding: 6px 14px; border-radius: 6px; display: none; }
+
+    /* Sample table container */
+    .sample-table-container { overflow-x: auto; overflow-y: auto; max-height: calc(100vh - 320px); background: var(--card-bg); border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+    /* ── Toast notifications ── */
+    .toast-container { position: fixed; top: 18px; right: 18px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+    .toast { padding: 11px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; min-width: 260px; max-width: 360px; box-shadow: 0 4px 16px rgba(0,0,0,0.14); display: flex; align-items: center; gap: 10px; pointer-events: all; animation: toastIn 0.28s cubic-bezier(.4,0,.2,1); }
+    .toast-success { background: #dcfce7; color: #166534; border-left: 4px solid #16a34a; }
+    .toast-error   { background: #fee2e2; color: #991b1b; border-left: 4px solid #dc2626; }
+    .toast-warning { background: #fef3c7; color: #92400e; border-left: 4px solid #d97706; }
+    .toast-info    { background: #dbeafe; color: #1e40af; border-left: 4px solid #2563eb; }
+    @keyframes toastIn  { from { transform: translateX(110%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes toastOut { to   { transform: translateX(110%); opacity: 0; } }
+
+    /* ── Party autocomplete ── */
+    .party-suggest-wrap { position: relative; }
+    .party-dropdown {
+      position: absolute; top: 100%; left: 0; right: 0;
+      background: white; border: 1px solid #bfdbfe;
+      border-top: none; border-radius: 0 0 8px 8px;
+      max-height: 190px; overflow-y: auto; z-index: 500;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.12); display: none;
+    }
+    .party-opt { padding: 9px 13px; cursor: pointer; font-size: 13px; border-bottom: 1px solid #f1f5f9; }
+    .party-opt:hover { background: #eff6ff; }
+    .party-opt:last-child { border-bottom: none; }
+    .party-opt-loc { font-size: 11px; color: #64748b; margin-top: 2px; }
+
+    /* ── Courier fields section ── */
+    .courier-fields-wrap {
+      grid-column: 1 / -1;
+      display: none;
+      background: #fff7ed; border: 1px solid #fed7aa;
+      border-radius: 8px; padding: 14px;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px;
+    }
+    .courier-fields-wrap.show { display: grid; }
+
+    /* ── Attachment date mandatory highlight ── */
+    .att-date-required { border-color: #fca5a5 !important; }
+
+    /* ── Sample entry blocked (user role) ── */
+    .entry-blocked {
+      text-align: center; padding: 28px; color: #94a3b8;
+      font-size: 14px; font-weight: 600;
+      background: #f8fafc; border-radius: 8px;
+      border: 2px dashed #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- ── Tab Navigation (sticky) ── -->
+  <div class="tab-nav sticky-top">
+    <button class="tab-btn active" id="tab-orders" onclick="switchTab('orders')">📋 Orders</button>
+    <button class="tab-btn" id="tab-sample" onclick="switchTab('sample')">🧪 Sample</button>
+    <button class="tab-btn" id="tab-posted" onclick="switchTab('posted')">📦 Posted</button>
+    <div id="userBadge" class="user-badge" style="margin-left:auto;white-space:nowrap;">Role: Authenticating...</div>
+  </div>
+
+  <!-- ══════════════════════ ORDERS TAB ══════════════════════ -->
+  <div id="orders-tab">
+    <div class="card sticky-filter">
+      <div class="filters">
+        <div id="authContainer"></div>
+
+        <div class="form-group">
+          <label>Filter By Doc Type:</label>
+          <select id="typeFilter" onchange="renderFilteredData()">
+            <option value="ALL">All Types (Sales + Dispatch)</option>
+            <option value="Sales Order">Sales Order (Form 1)</option>
+            <option value="Direct Dispatch">Direct Dispatch (Form 2)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Filter By Status:</label>
+          <select id="statusFilter" onchange="renderFilteredData()">
+            <option value="ALL">All Status</option>
+            <option value="Pending">Pending Only</option>
+            <option value="Uploaded">Uploaded Only</option>
+            <option value="ByCourier">By Courier (Post) Only</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="flex-grow: 1;">
+          <label>Search Order / Party / Items:</label>
+          <input type="text" id="searchInput" placeholder="Search PO, Party name..." onkeyup="renderFilteredData()" />
+        </div>
+      </div>
+    </div>
+
+    <div class="table-container" id="ordersTableContainer">
+      <table>
+        <colgroup>
+          <col class="col-type">
+          <col class="col-invoice">
+          <col class="col-date">
+          <col class="col-amount">
+          <col class="col-party">
+          <col class="col-phone">
+          <col class="col-sales">
+          <col class="col-assign">
+          <col class="col-action">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Invoice No.</th>
+            <th>Date &amp; Time</th>
+            <th>Inv. Amount</th>
+            <th>Party Details</th>
+            <th>Phone</th>
+            <th>Sales Person</th>
+            <th>Assigned To</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="9" class="loader">Loading records from Google Sheets...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ SAMPLE TAB ══════════════════════ -->
+  <div id="sample-tab" style="display:none;">
+
+    <!-- Sample Entry Card (Admin / Manager only) -->
+    <div class="card" id="sampleEntryCard">
+
+      <!-- Entry form (shown for ADMIN / MANAGER) -->
+      <div id="sampleEntryForm">
+        <div style="font-size:15px;font-weight:700;color:var(--primary);margin-bottom:16px;">New Sample Entry</div>
+        <div class="sample-form-grid">
+
+          <!-- Party Name with autocomplete -->
+          <div class="form-group party-suggest-wrap">
+            <label>Party Name * <small style="color:#94a3b8;font-weight:400;">(search from master)</small></label>
+            <input type="text" id="s_partyName" placeholder="Type to search party..."
+              oninput="filterPartyList(this.value)" onblur="hidePartyList()" autocomplete="off" />
+            <div id="partyDropdown" class="party-dropdown"></div>
+          </div>
+
+          <!-- Contact Person -->
+          <div class="form-group">
+            <label>Contact Person</label>
+            <input type="text" id="s_contactPerson" placeholder="Contact person name" />
+          </div>
+
+          <!-- Phone -->
+          <div class="form-group">
+            <label>Phone Number</label>
+            <input type="tel" id="s_phone" placeholder="Mobile / landline" />
+          </div>
+
+          <!-- Send Mode -->
+          <div class="form-group">
+            <label>Send Mode *</label>
+            <select id="s_sendMode" onchange="toggleSendMode()">
+              <option value="courier">By Courier (Post)</option>
+              <option value="Mr. Pranav Satija">Mr. Pranav Satija</option>
+              <option value="Mr. Mukesh Shukla">Mr. Mukesh Shukla</option>
+              <option value="Mr. Rishabh Jain">Mr. Rishabh Jain</option>
+              <option value="Mr. Pawan Negi">Mr. Pawan Negi</option>
+              <option value="Mr. Sonu Chauhan">Mr. Sonu Chauhan</option>
+            </select>
+          </div>
+
+          <!-- Courier fields (shown when courier selected) -->
+          <div id="courierFieldsWrap" class="courier-fields-wrap">
+            <div class="form-group">
+              <label>📮 Courier Date *</label>
+              <input type="date" id="s_courierDate" />
+            </div>
+            <div class="form-group">
+              <label>Sender Name *</label>
+              <input type="text" id="s_courierSender" placeholder="Name of person sending" />
+            </div>
+          </div>
+
+          <!-- Remarks -->
+          <div class="form-group full-width">
+            <label>Remarks / Sample Details</label>
+            <textarea class="remarks-box" id="s_remarks" placeholder="Describe the sample — paper type, size, quantity, purpose, etc."></textarea>
+          </div>
+
+        </div>
+        <div class="submit-row">
+          <span class="submit-success" id="s_success">✔ Sample saved successfully!</span>
+          <button onclick="submitSample()" id="s_submitBtn" style="padding:9px 24px;font-size:13px;">Submit Sample</button>
+        </div>
+      </div>
+
+      <!-- Blocked message (shown for USER role) -->
+      <div id="sampleEntryBlocked" class="entry-blocked" style="display:none;">
+        🔒 New sample entry is restricted to <strong>Admin</strong> and <strong>Manager</strong> only.
+      </div>
+
+    </div>
+
+    <!-- Sample Records Table -->
+    <div style="font-size:14px;font-weight:700;color:#334155;margin-bottom:10px;padding-left:2px;">Sample Records</div>
+    <div class="sample-table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Date &amp; Time</th>
+            <th>Party Name</th>
+            <th>Contact Person</th>
+            <th>Phone</th>
+            <th>Handover / Courier</th>
+            <th>Bill Handover To</th>
+            <th>Handover Date</th>
+            <th>Remarks / Details</th>
+          </tr>
+        </thead>
+        <tbody id="sampleTableBody">
+          <tr><td colspan="9" class="loader">Loading sample records...</td></tr>
+
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+
+  <!-- ══════════════════════ POSTED ORDERS TAB ══════════════════════ -->
+  <div id="posted-tab" style="display:none;">
+    <div class="card" style="padding:10px 16px;margin-bottom:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <input type="text" id="postedSearchInput" placeholder="Search by invoice / party…" style="flex:1;min-width:200px;max-width:380px;" oninput="renderPostedTable()" />
+      <span id="postedCount" style="font-size:12px;color:#64748b;"></span>
+    </div>
+    <div class="table-container" id="postedTableContainer">
+      <table>
+        <colgroup>
+          <col class="col-type">
+          <col class="col-invoice">
+          <col class="col-date">
+          <col class="col-amount">
+          <col class="col-party">
+          <col class="col-phone">
+          <col class="col-sales">
+          <col class="col-assign">
+          <col class="col-action">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Invoice No.</th>
+            <th>Date &amp; Time</th>
+            <th>Inv. Amount</th>
+            <th>Party Details</th>
+            <th>Phone</th>
+            <th>Sales Person</th>
+            <th>Assigned To</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="postedTableBody">
+          <tr><td colspan="9" class="loader">Loading posted orders...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const API_URL = "https://script.google.com/macros/s/AKfycbzyl2ykqWMmmFhm8KH4dYSynxvB1ByYPHg78dEisUMCA8Q1T3_XYxPExQaXRttSeFLMeg/exec";
+  const PARTY_MASTER_SHEET_ID = "1R1eMFIwOdN5CyfrZa0K8NSVaJZnVmjPd95bOp2FYz90";
+
+  const USERS = {
+    "ADMIN":    { name: "Khushi Painter (Admin)",    role: "ADMIN",   viewAll: true,  canAssign: true,  readOnly: false },
+    "MANAGER":  { name: "Mukesh Shukla (Manager)",   role: "MANAGER", viewAll: true,  canAssign: true,  readOnly: false },
+    "VIEWER":   { name: "Manager (View Only)",       role: "VIEWER",  viewAll: true,  canAssign: false, readOnly: true },
+    "READONLY": { name: "Manager (View Only)",       role: "VIEWER",  viewAll: true,  canAssign: false, readOnly: true },
+    "PAWAN":    { name: "Mr. Pawan Negi",            role: "USER",    assignKey: "Mr. Pawan Negi",   viewAll: false, canAssign: false, readOnly: false },
+    "SONU":     { name: "Mr. Sonu Chauhan",          role: "USER",    assignKey: "Mr. Sonu Chauhan", viewAll: false, canAssign: false, readOnly: false },
+    "RISHABH":  { name: "Mr. Rishabh Jain",          role: "USER",    assignKey: "Mr. Rishabh Jain", viewAll: false, canAssign: false, readOnly: false }
+  };
+
+  const ASSIGNABLE_USERS = [
+    "Mr. Pawan Negi",
+    "Mr. Sonu Chauhan",
+    "Mr. Rishabh Jain"
+  ];
+
+  const BY_COURIER = "By Courier";
+  const HANDOVER_OPTIONS = ["Mr. Mukesh", "Mr. Pawan", "Mr. Rishabh", "Mr. Sonu"];
+
+  let rawOrders  = [];
+  let rawSamples = [];
+  let rawPosted  = [];
+  let partyMasterData = [];
+  let currentUser = USERS["ADMIN"];
+  let activeTab = 'orders';
+  let isUrlReadOnly = false;
+
+  const DATE_CUTOFF = {
+    'Sales Order':     new Date(2026, 8, 16),
+    'Direct Dispatch': new Date(2026, 8, 16)
+  };
+
+  function fmtINR(v) {
+    const n = parseInt(v);
+    if (!v || isNaN(n)) return v || '—';
+    return n.toLocaleString('en-IN');
+  }
+
+  function parseItemDate(str) {
+    if (!str) return null;
+    const m = String(str).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+    const d = new Date(str);
+    return isNaN(d) ? null : d;
+  }
+
+  function updateTableHeight() {
+    const tc = document.getElementById('ordersTableContainer');
+    if (!tc) return;
+    const top = tc.getBoundingClientRect().top + window.scrollY;
+    const maxH = window.innerHeight - top - 20;
+    tc.style.maxHeight = Math.max(maxH, 300) + 'px';
+
+    const stc = document.querySelector('.sample-table-container');
+    if (stc) {
+      const stop = stc.getBoundingClientRect().top + window.scrollY;
+      const smaxH = window.innerHeight - stop - 20;
+      stc.style.maxHeight = Math.max(smaxH, 200) + 'px';
+    }
+
+    const ptc = document.getElementById('postedTableContainer');
+    if (ptc) {
+      const ptop = ptc.getBoundingClientRect().top + window.scrollY;
+      const pmaxH = window.innerHeight - ptop - 20;
+      ptc.style.maxHeight = Math.max(pmaxH, 300) + 'px';
+    }
+  }
+
+  // ── Tab switching ────────────────────────────────────────────────────────────
+  function switchTab(tab) {
+    activeTab = tab;
+    document.getElementById('orders-tab').style.display = tab === 'orders' ? '' : 'none';
+    document.getElementById('sample-tab').style.display  = tab === 'sample'  ? '' : 'none';
+    document.getElementById('posted-tab').style.display  = tab === 'posted'  ? '' : 'none';
+    document.getElementById('tab-orders').classList.toggle('active', tab === 'orders');
+    document.getElementById('tab-sample').classList.toggle('active',  tab === 'sample');
+    document.getElementById('tab-posted').classList.toggle('active',  tab === 'posted');
+    if (tab === 'sample') {
+      updateSampleFormAccess();
+      if (rawSamples.length === 0) fetchSamples();
+    }
+    if (tab === 'posted') {
+      if (rawPosted.length === 0) fetchPostedOrders();
+    }
+    updateTableHeight();
+  }
+
+  window.onload = function() {
+    initAuthAndRenderUI();
+    fetchData();
+    fetchPartyMaster();
+    updateTableHeight();
+    window.addEventListener('resize', updateTableHeight);
+    if (isUrlReadOnly) {
+      setTimeout(() => {
+        showToast('👁️ Manager View-Only Mode Active (Read-Only)', 'info', 4000);
+      }, 400);
+    }
+  };
+
+  function initAuthAndRenderUI() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const userParam = (urlParams.get('user') || '').toUpperCase();
+    const modeParam = (urlParams.get('mode') || urlParams.get('view') || urlParams.get('role') || '').toUpperCase();
+    const authBox = document.getElementById('authContainer');
+
+    if (modeParam === 'READONLY' || modeParam === 'VIEWER' || modeParam === 'VIEW' || modeParam === 'READ' || userParam === 'VIEWER' || userParam === 'READONLY') {
+      currentUser = USERS["VIEWER"];
+      isUrlReadOnly = true;
+    } else {
+      currentUser = (userParam && USERS[userParam]) ? USERS[userParam] : USERS["ADMIN"];
+      isUrlReadOnly = false;
+    }
+
+    document.getElementById('userBadge').innerText = `👤 ${currentUser.name} [${currentUser.role}]`;
+
+    if (isUrlReadOnly) {
+      authBox.innerHTML = `
+        <div class="form-group">
+          <label>View Mode:</label>
+          <input type="text" value="👁️ Manager (View Only)" disabled
+            style="background:#eff6ff; font-weight:700; color:#1e40af; border:1px solid #bfdbfe;" />
+        </div>`;
+    } else if (currentUser.role === 'USER') {
+      authBox.innerHTML = `
+        <div class="form-group">
+          <label>Logged-in Executive:</label>
+          <input type="text" value="${currentUser.name}" disabled
+            style="background:#f1f5f9; font-weight:600; color:var(--primary);" />
+        </div>`;
+    } else {
+      authBox.innerHTML = `
+        <div class="form-group">
+          <label>Management View:</label>
+          <select id="userSelector" onchange="switchManagementUser(this.value)">
+            <option value="ADMIN"   ${currentUser.role === 'ADMIN' && !currentUser.readOnly ? 'selected' : ''}>Khushi Painter (Admin)</option>
+            <option value="MANAGER" ${currentUser.role === 'MANAGER' && !currentUser.readOnly ? 'selected' : ''}>Mukesh Shukla (Manager)</option>
+            <option value="VIEWER"  ${currentUser.role === 'VIEWER' ? 'selected' : ''}>Manager (View Only)</option>
+          </select>
+        </div>`;
+    }
+  }
+
+  function switchManagementUser(val) {
+    if (isUrlReadOnly) {
+      showToast('⚠️ Mode switching is disabled in Read-Only URL mode.', 'warning');
+      return;
+    }
+    currentUser = USERS[val] || USERS["VIEWER"];
+    document.getElementById('userBadge').innerText = `👤 ${currentUser.name} [${currentUser.role}]`;
+    renderFilteredData();
+    if (activeTab === 'sample') renderSampleTable();
+    updateSampleFormAccess();
+    showToast(`Switched view to ${currentUser.name}`, 'info');
+  }
+
+  // ── Sample form access (Admin/Manager only, disabled in Read-Only) ────────────
+  function updateSampleFormAccess() {
+    const canCreate = (currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER') && !currentUser.readOnly;
+    const formEl    = document.getElementById('sampleEntryForm');
+    const blockedEl = document.getElementById('sampleEntryBlocked');
+    if (formEl)    formEl.style.display    = canCreate ? '' : 'none';
+    if (blockedEl) {
+      if (currentUser.readOnly) {
+        blockedEl.style.display = '';
+        blockedEl.innerHTML = '<div style="padding:12px 16px;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:8px;font-size:13px;font-weight:600;">👁️ <strong>Read-Only Mode:</strong> You are viewing in Manager View-Only mode. All entries and edits are disabled.</div>';
+      } else {
+        blockedEl.style.display = 'none';
+      }
+    }
+  }
+
+  // ── Party Master (Google Sheets) ─────────────────────────────────────────────
+  async function fetchPartyMaster() {
+    try {
+      const url = `https://docs.google.com/spreadsheets/d/${PARTY_MASTER_SHEET_ID}/gviz/tq?tqx=out:json`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const text = await res.text();
+      // Strip JSONP wrapper: /*O_o*/\ngoogle.visualization.Query.setResponse({...});
+      const jsonStr = text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1);
+      const data = JSON.parse(jsonStr);
+      if (!data.table || !data.table.rows) return;
+
+      const cols = data.table.cols;
+      // Find party-name column and WMS-location column by label
+      let nameIdx = 0, locIdx = 1;
+      cols.forEach((c, i) => {
+        const lbl = (c.label || '').toLowerCase();
+        if (lbl.includes('party') || lbl.includes('name')) nameIdx = i;
+        if (lbl.includes('wms')   || lbl.includes('location') || lbl.includes('city')) locIdx = i;
+      });
+
+      partyMasterData = data.table.rows
+        .map(row => ({
+          name:     row.c[nameIdx] && row.c[nameIdx].v != null ? String(row.c[nameIdx].v).trim() : '',
+          location: row.c[locIdx]  && row.c[locIdx].v  != null ? String(row.c[locIdx].v).trim()  : ''
+        }))
+        .filter(p => p.name.length > 0);
+
+      console.log(`Party master loaded: ${partyMasterData.length} parties.`);
+    } catch (e) {
+      console.warn('Party master fetch failed:', e.message);
+    }
+  }
+
+  function filterPartyList(query) {
+    const dropdown = document.getElementById('partyDropdown');
+    if (!query || query.length < 1) { dropdown.style.display = 'none'; return; }
+    const q = query.toLowerCase();
+    const matches = partyMasterData.filter(p => p.name.toLowerCase().includes(q)).slice(0, 20);
+    if (!matches.length) { dropdown.style.display = 'none'; return; }
+
+    dropdown.innerHTML = '';
+    matches.forEach(p => {
+      const div = document.createElement('div');
+      div.className = 'party-opt';
+      div.onmousedown = () => selectParty(p.name, p.location);
+      const nameDiv = document.createElement('div');
+      nameDiv.textContent = p.name;
+      div.appendChild(nameDiv);
+      if (p.location) {
+        const locDiv = document.createElement('div');
+        locDiv.className = 'party-opt-loc';
+        locDiv.textContent = '📍 ' + p.location;
+        div.appendChild(locDiv);
+      }
+      dropdown.appendChild(div);
+    });
+    dropdown.style.display = 'block';
+  }
+
+  function selectParty(name, location) {
+    document.getElementById('s_partyName').value = name;
+    document.getElementById('partyDropdown').style.display = 'none';
+  }
+
+  function hidePartyList() {
+    setTimeout(() => {
+      const d = document.getElementById('partyDropdown');
+      if (d) d.style.display = 'none';
+    }, 200);
+  }
+
+  // ── Send mode toggle (Person / Courier) ──────────────────────────────────────
+  function toggleSendMode() {
+    const mode = document.getElementById('s_sendMode').value;
+    const wrap = document.getElementById('courierFieldsWrap');
+    wrap.classList.toggle('show', mode === 'courier');
+  }
+
+  // ── Orders fetch ─────────────────────────────────────────────────────────────
+  async function fetchData() {
+    const tbody = document.getElementById('tableBody');
+    tbody.innerHTML = '<tr><td colspan="9" class="loader">Fetching data from Google Sheets...</td></tr>';
+    try {
+      const response = await fetch(`${API_URL}?action=fetchOrders`, { method: 'GET' });
+      const result = await response.json();
+      if (result && result.success) {
+        rawOrders = result.data;
+        renderFilteredData();
+      } else {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:red;padding:20px;">
+          Server Error: ${result ? result.error : 'Unknown response format'}</td></tr>`;
+      }
+    } catch (err) {
+      console.error("Fetch Error:", err);
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:red;padding:20px;">
+        Failed to load data.<br>
+        <small style="color:#64748b;">Please verify your Google Apps Script deployment is active
+        and set to <b>"Anyone"</b>.</small></td></tr>`;
+    }
+  }
+
+  // ── Samples fetch ────────────────────────────────────────────────────────────
+  async function fetchSamples() {
+    const tbody = document.getElementById('sampleTableBody');
+    tbody.innerHTML = '<tr><td colspan="9" class="loader">Fetching sample records...</td></tr>';
+    try {
+      const response = await fetch(`${API_URL}?action=fetchSamples`, { method: 'GET' });
+      const result = await response.json();
+      if (result && result.success) {
+        rawSamples = result.data || [];
+        renderSampleTable();
+      } else {
+        rawSamples = [];
+        renderSampleTable();
+      }
+    } catch (err) {
+      console.error("Sample fetch error:", err);
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:20px;">Could not load sample records.</td></tr>';
+    }
+  }
+
+  // ── Posted Orders fetch ──────────────────────────────────────────────────────
+  async function fetchPostedOrders() {
+    const tbody = document.getElementById('postedTableBody');
+    tbody.innerHTML = '<tr><td colspan="9" class="loader">Fetching posted orders...</td></tr>';
+    try {
+      const response = await fetch(`${API_URL}?action=fetchPostedOrders`, { method: 'GET' });
+      const result = await response.json();
+      if (result && result.success) {
+        rawPosted = result.data || [];
+        renderPostedTable();
+      } else {
+        rawPosted = [];
+        renderPostedTable();
+      }
+    } catch (err) {
+      console.error("Posted fetch error:", err);
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:20px;">Could not load posted orders.</td></tr>';
+    }
+  }
+
+  // ── Posted Orders render ─────────────────────────────────────────────────────
+  function renderPostedTable() {
+    const tbody  = document.getElementById('postedTableBody');
+    const search = (document.getElementById('postedSearchInput') || {}).value?.toLowerCase().trim() || '';
+
+    let list = rawPosted;
+    if (currentUser && currentUser.role === 'USER') {
+      list = list.filter(p => p.assignedTo === currentUser.assignKey);
+    }
+    if (search) {
+      list = list.filter(p =>
+        `${p.docNo} ${p.party} ${p.address}`.toLowerCase().includes(search)
+      );
+    }
+
+    document.getElementById('postedCount').textContent = list.length
+      ? `${list.length} record${list.length > 1 ? 's' : ''}`
+      : '';
+
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:25px;color:#94a3b8;">No posted orders found.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = '';
+    list.forEach(p => {
+      const tagClass = p.docType === 'Sales Order' ? 'type-sales' : 'type-dispatch';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><span class="badge ${tagClass}" style="font-size:10px;white-space:nowrap;">${p.docType === 'Sales Order' ? 'Sales' : 'Dispatch'}</span></td>
+        <td><strong style="font-size:12px;line-height:1.4;">${p.docNo}</strong></td>
+        <td><small style="font-size:11px;">${p.date || '—'}</small></td>
+        <td><small style="font-size:12px;font-weight:600;color:#0f172a;">${fmtINR(p.invoiceAmount)}</small></td>
+        <td class="party-cell">
+          <strong style="font-size:12px;display:block;word-break:break-word;overflow-wrap:anywhere;">${p.party || '—'}</strong>
+          ${p.location ? `<small style="font-size:10px;color:#64748b;display:block;margin-top:2px;word-break:break-word;overflow-wrap:anywhere;">${p.location}</small>` : ''}
+        </td>
+        <td><small style="font-size:11px;color:#334155;">${p.phone || '—'}</small></td>
+        <td><small style="color:#334155;font-weight:600;">${p.salesPerson || '—'}</small></td>
+        <td style="max-width:100%;overflow:hidden;text-overflow:ellipsis;"><small style="color:#475569;font-weight:600;">${p.assignedTo || '—'}</small></td>
+        <td><small style="font-size:11px;color:#64748b;">${p.savedOn || '—'}</small></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // ── Sample table render ──────────────────────────────────────────────────────
+  function renderSampleTable() {
+    const tbody = document.getElementById('sampleTableBody');
+    const samples = (currentUser && currentUser.role === 'USER')
+      ? rawSamples.filter(s => s.sendMode === currentUser.assignKey)
+      : rawSamples;
+    if (!samples.length) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:25px;color:#94a3b8;">No sample records found.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = '';
+    samples.forEach((s, idx) => {
+      const tr = document.createElement('tr');
+
+      // Build send-mode cell
+      let sendCell = '';
+      if (s.sendMode === 'courier' || s.courierDate || s.courierSender) {
+        sendCell  = `<span style="background:#fff7ed;color:#9a3412;padding:3px 8px;border-radius:4px;font-size:11px;font-weight:700;">📮 By Courier</span>`;
+        if (s.courierDate)   sendCell += `<br><small style="color:#475569;">📅 ${s.courierDate}</small>`;
+        if (s.courierSender) sendCell += `<br><small style="color:#475569;">👤 ${s.courierSender}</small>`;
+      } else {
+        const displayName = s.sendMode || s.sendName || '—';
+        sendCell = `<span style="color:var(--primary);font-weight:600;">${displayName}</span>`;
+      }
+
+      let handoverCell = '', handoverDateCell = '';
+      if (currentUser && currentUser.role === 'USER' && s.rowIndex) {
+        handoverCell = `<td><input type="text" id="ht_${s.rowIndex}" value="${(s.handoverTo||'').replace(/"/g,'&quot;')}" style="width:100%;font-size:11px;padding:3px 5px;border:1px solid #cbd5e1;border-radius:4px;" placeholder="Kise diya..."/></td>`;
+        handoverDateCell = `<td style="white-space:nowrap;"><input type="date" id="hd_${s.rowIndex}" value="${s.handoverDate||''}" style="font-size:11px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:4px;width:120px;"><br><button onclick="saveHandover(${s.rowIndex})" style="margin-top:3px;font-size:10px;padding:2px 7px;background:#1e40af;color:#fff;border:none;border-radius:4px;cursor:pointer;">Save</button></td>`;
+      } else {
+        handoverCell = `<td><small style="color:#334155;">${s.handoverTo || '—'}</small></td>`;
+        handoverDateCell = `<td><small style="color:#334155;">${s.handoverDate || '—'}</small></td>`;
+      }
+
+      tr.innerHTML = `
+        <td><strong>${samples.length - idx}</strong></td>
+        <td><small>${s.timestamp || '—'}</small></td>
+        <td><strong>${s.partyName || '—'}</strong></td>
+        <td>${s.contactPerson || '—'}</td>
+        <td>${s.phone || '—'}</td>
+        <td>${sendCell}</td>
+        ${handoverCell}
+        ${handoverDateCell}
+        <td><div class="items-box">${s.remarks || '—'}</div></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // ── Save handover info (USER role) ──────────────────────────────────────────
+  async function saveHandover(rowIndex) {
+    const handoverTo   = (document.getElementById('ht_' + rowIndex) || {}).value?.trim() || '';
+    const handoverDate = (document.getElementById('hd_' + rowIndex) || {}).value || '';
+    const btn = event.target;
+    btn.disabled = true; btn.textContent = '...';
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'updateSampleHandover', rowIndex, handoverTo, handoverDate })
+      });
+      const res = await response.json();
+      if (res && res.success) {
+        btn.textContent = '✓';
+        btn.style.background = '#16a34a';
+        const rec = rawSamples.find(s => s.rowIndex === rowIndex);
+        if (rec) { rec.handoverTo = handoverTo; rec.handoverDate = handoverDate; }
+        setTimeout(() => { btn.disabled = false; btn.textContent = 'Save'; btn.style.background = '#1e40af'; }, 2000);
+      } else {
+        alert('Error: ' + (res ? res.error : 'Unknown'));
+        btn.disabled = false; btn.textContent = 'Save';
+      }
+    } catch (err) {
+      alert('Network error. Try again.');
+      btn.disabled = false; btn.textContent = 'Save';
+    }
+  }
+
+  // ── Submit sample ────────────────────────────────────────────────────────────
+  async function submitSample() {
+    const partyName     = document.getElementById('s_partyName').value.trim();
+    const contactPerson = document.getElementById('s_contactPerson').value.trim();
+    const phone         = document.getElementById('s_phone').value.trim();
+    const sendMode      = document.getElementById('s_sendMode').value;
+    const remarks       = document.getElementById('s_remarks').value.trim();
+    const salesPerson   = sendMode !== 'courier' ? sendMode : '';
+
+    if (!partyName) { alert('Party Name is required.'); document.getElementById('s_partyName').focus(); return; }
+
+    let handoverBill = '', courierDate = '', courierSender = '';
+    if (sendMode === 'courier') {
+      courierDate   = document.getElementById('s_courierDate').value;
+      courierSender = document.getElementById('s_courierSender').value.trim();
+      if (!courierDate)   { alert('Courier Date is required.'); document.getElementById('s_courierDate').focus(); return; }
+      if (!courierSender) { alert('Sender name is required for courier.'); document.getElementById('s_courierSender').focus(); return; }
+    }
+
+    const btn = document.getElementById('s_submitBtn');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+
+    const now = new Date();
+    const timestamp = now.toLocaleDateString('en-IN') + ' ' + now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+    const payload = {
+      action: 'submitSample',
+      partyName, salesPerson, contactPerson, phone,
+      sendMode, sendName: handoverBill, handoverBill, courierDate, courierSender,
+      remarks, timestamp
+    };
+
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      const res = await response.json();
+      if (res && res.success) {
+        rawSamples.unshift({
+          rowIndex: null, partyName, salesPerson, contactPerson, phone,
+          sendMode, sendName: '', handoverBill: '', courierDate, courierSender,
+          remarks, timestamp, handoverTo: '', handoverDate: ''
+        });
+        renderSampleTable();
+        // Clear form
+        ['s_partyName','s_contactPerson','s_phone','s_remarks','s_courierSender'].forEach(id => {
+          const el = document.getElementById(id); if (el) el.value = '';
+        });
+        document.getElementById('s_sendMode').value  = 'courier';
+        document.getElementById('s_courierDate').value = '';
+        toggleSendMode();
+        const suc = document.getElementById('s_success');
+        suc.style.display = 'inline-block';
+        setTimeout(() => { suc.style.display = 'none'; }, 3000);
+      } else {
+        alert('Error saving sample: ' + (res ? res.error : 'Unknown error'));
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Network error. Please try again.');
+    }
+    btn.disabled = false;
+    btn.textContent = 'Submit Sample';
+  }
+
+  // ── Render orders table ──────────────────────────────────────────────────────
+  function renderFilteredData() {
+    const type   = document.getElementById('typeFilter').value;
+    const status = document.getElementById('statusFilter').value;
+    const search = document.getElementById('searchInput').value.toLowerCase().trim();
+
+    const filtered = rawOrders.filter(item => {
+      if (!currentUser.viewAll) {
+        if (!item.assignedTo ||
+            item.assignedTo.trim().toLowerCase() !== currentUser.assignKey.toLowerCase()) {
+          return false;
+        }
+      }
+      if (type !== 'ALL' && item.docType !== type) return false;
+
+      const cutoff = DATE_CUTOFF[item.docType];
+      if (cutoff) {
+        const d = parseItemDate(item.date);
+        if (d && d < cutoff) return false;
+      }
+
+      if (status === 'ByCourier') {
+        if (item.assignedTo !== BY_COURIER) return false;
+      } else if (status !== 'ALL') {
+        if (item.status !== status) return false;
+      }
+
+      if (search) {
+        const str = `${item.docNo} ${item.party} ${item.address}`.toLowerCase();
+        if (!str.includes(search)) return false;
+      }
+      return true;
+    });
+
+    const tbody = document.getElementById('tableBody');
+    tbody.innerHTML = '';
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:25px;color:#94a3b8;">
+        ${currentUser.role === 'USER' ? 'No orders assigned to you yet.' : 'No matching orders found.'}
+      </td></tr>`;
+      return;
+    }
+
+    filtered.forEach(item => {
+      const tr = document.createElement('tr');
+      const isCourier  = item.assignedTo === BY_COURIER;
+      const isUploaded = item.status === 'Uploaded' || isCourier;
+
+      if (isCourier) tr.classList.add('courier-row');
+
+      const tagClass = item.docType === 'Sales Order' ? 'type-sales' : 'type-dispatch';
+
+      let assignHtml = '';
+      if (currentUser.canAssign && !currentUser.readOnly) {
+        let options = `<option value="Unassigned" ${item.assignedTo === 'Unassigned' || !item.assignedTo ? 'selected' : ''}>Unassigned</option>`;
+        ASSIGNABLE_USERS.forEach(u => {
+          options += `<option value="${u}" ${item.assignedTo === u ? 'selected' : ''}>${u}</option>`;
+        });
+        const isCustomAssign = item.assignedTo && !ASSIGNABLE_USERS.includes(item.assignedTo) && item.assignedTo !== 'Unassigned' && !isCourier;
+        if (isCustomAssign) {
+          options += `<option value="${item.assignedTo.replace(/"/g, '&quot;')}" selected>👤 ${item.assignedTo}</option>`;
+        }
+        options += `<option disabled>──────────</option>`;
+        options += `<option value="OTHER_CUSTOM">✍️ ➕ Other (Type Name)...</option>`;
+        options += `<option value="${BY_COURIER}" ${isCourier ? 'selected' : ''}>📮 By Courier (Post)</option>`;
+        assignHtml = `<select onchange="handleAssignChange(${item.rowIndex}, this.value)">${options}</select>`;
+      } else {
+        assignHtml = `<strong style="color:var(--primary);">${item.assignedTo || '—'}</strong>`;
+      }
+
+      const canModifyDoc = (currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER') && !currentUser.readOnly;
+
+      let actionHtml = '';
+      if (isCourier) {
+        actionHtml = `<span class="badge ByCourier">📮 Sent via Post</span>`;
+      } else if (item.docLink) {
+        actionHtml = `<a class="link-btn" href="${item.docLink}" target="_blank"
+            style="font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:4px;">
+            📄 View Doc</a>`;
+        if (canModifyDoc) {
+          actionHtml += `
+            <div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap;">
+              <button onclick="showModifyDoc(${item.rowIndex})"
+                style="background:#f59e0b;font-size:10px;padding:3px 7px;">🔄 Change</button>
+              <button onclick="removeDocument(${item.rowIndex})"
+                style="background:#dc2626;font-size:10px;padding:3px 7px;">🗑 Remove</button>
+            </div>`;
+        }
+      } else if (item.status === 'Uploaded') {
+        actionHtml = `<span style="color:#166534;font-size:12px;font-weight:600;">✔ Uploaded</span>`;
+        if (canModifyDoc) {
+          actionHtml += `
+            <div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap;">
+              <button onclick="showModifyDoc(${item.rowIndex})"
+                style="background:#f59e0b;font-size:10px;padding:3px 7px;">📎 Add Doc</button>
+              <button onclick="removeDocument(${item.rowIndex})"
+                style="background:#dc2626;font-size:10px;padding:3px 7px;">🗑 Remove</button>
+            </div>`;
+        }
+      } else if (currentUser.readOnly) {
+        actionHtml = `<span class="badge Pending" style="font-size:11px;">⏳ Pending (View Only)</span>`;
+      } else {
+        // Pending: mandatory attachment date + file upload
+        actionHtml = `
+          <div style="margin-bottom:6px;">
+            <div style="font-size:10px;font-weight:600;color:#b91c1c;margin-bottom:3px;">Attachment Date <span style="color:#b91c1c;">*</span></div>
+            <input type="date" id="attDate_${item.rowIndex}"
+              style="width:100%;font-size:11px;padding:4px 7px;border-radius:5px;border:1px solid #fca5a5;" />
+          </div>
+          <input type="file" id="file_${item.rowIndex}" style="width:100%;font-size:11px;" />
+          <button onclick="uploadDocument(${item.rowIndex})" style="margin-top:4px;width:100%;">Upload</button>`;
+      }
+
+      const detailsBtn = isUploaded
+        ? `<br><button id="dtbtn_${item.rowIndex}" onclick="toggleDetail(${item.rowIndex})"
+            style="margin-top:5px;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;
+                   font-size:10px;padding:2px 7px;border-radius:4px;cursor:pointer;font-weight:600;">
+            📋 Details ▼</button>`
+        : '';
+
+      tr.innerHTML = `
+        <td><span class="badge ${tagClass}" style="font-size:10px;white-space:nowrap;">${item.docType === 'Sales Order' ? 'Sales' : 'Dispatch'}</span></td>
+        <td><strong style="font-size:12px;line-height:1.4;">${item.docNo}</strong></td>
+        <td><small style="font-size:11px;">${item.date}</small></td>
+        <td><small style="font-size:12px;font-weight:600;color:#0f172a;">${fmtINR(item.invoiceAmount)}</small></td>
+        <td class="party-cell">
+          <strong style="font-size:12px;display:block;word-break:break-word;overflow-wrap:anywhere;">${item.party}</strong>
+          ${item.location ? `<small style="font-size:10px;color:#64748b;display:block;margin-top:2px;word-break:break-word;overflow-wrap:anywhere;">${item.location}</small>` : ''}
+        </td>
+        <td><small style="font-size:11px;color:#334155;">${item.phone || '—'}</small></td>
+        <td><small style="color:#334155;font-weight:600;">${item.salesPerson || '—'}</small></td>
+        <td style="max-width:100%;overflow:hidden;">${assignHtml}</td>
+        <td id="act_${item.rowIndex}">${actionHtml}${detailsBtn}</td>
+      `;
+      tbody.appendChild(tr);
+
+      if (isUploaded) {
+        // Attachment date (editable for already-uploaded records)
+        const attDateHtml = `
+          <input type="date" id="det_att_${item.rowIndex}" value="${item.attachmentDate || ''}"
+            style="font-size:11px;padding:4px 6px;border-radius:4px;border:1px solid #c7d2fe;width:135px;" />`;
+
+        const signDateHtml = `
+          <input type="date" id="det_sign_${item.rowIndex}" value="${item.partySignDate || ''}"
+            style="font-size:11px;padding:4px 6px;border-radius:4px;border:1px solid #c7d2fe;width:135px;" />`;
+
+        let handoverDlOpts = `<option value=""></option>`;
+        HANDOVER_OPTIONS.forEach(name => {
+          handoverDlOpts += `<option value="${name}"></option>`;
+        });
+        const handoverHtml = `
+          <datalist id="hdl_${item.rowIndex}">${handoverDlOpts}</datalist>
+          <input type="text" id="det_hdl_${item.rowIndex}" list="hdl_${item.rowIndex}"
+            value="${item.handoverBill || ''}"
+            placeholder="Select or type name…"
+            style="font-size:11px;padding:4px 6px;border-radius:4px;border:1px solid #c7d2fe;width:160px;" />`;
+
+        const detRow = document.createElement('tr');
+        detRow.id = `det_${item.rowIndex}`;
+        detRow.style.display = 'none';
+        detRow.innerHTML = `
+          <td colspan="9" style="padding:0;">
+            <div style="padding:10px 20px;display:flex;gap:28px;align-items:center;
+                        background:#eff6ff;border-top:1px solid #bfdbfe;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:4px;">Party Sign Date</div>
+                ${signDateHtml}
+              </div>
+              <div>
+                <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:4px;">Who to Handover Bill</div>
+                ${handoverHtml}
+              </div>
+              <div style="align-self:flex-end;">
+                <button onclick="saveDetailsRow(${item.rowIndex})"
+                  style="background:#16a34a;font-size:11px;padding:5px 14px;">💾 Save</button>
+              </div>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(detRow);
+      }
+    });
+  }
+
+  // ── Assign order ──────────────────────────────────────────────────────────────
+  async function handleAssignChange(rowIndex, val) {
+    if (val === 'OTHER_CUSTOM') {
+      const customName = prompt('Enter Assignee / Person Name to assign:');
+      if (!customName || !customName.trim()) {
+        renderFilteredData();
+        return;
+      }
+      updateAssign(rowIndex, customName.trim());
+    } else {
+      updateAssign(rowIndex, val);
+    }
+  }
+
+  async function updateAssign(rowIndex, assignTo) {
+    const byPost = (assignTo === BY_COURIER);
+    try {
+      await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'assignOrder', rowIndex, assignTo, byPost })
+      });
+
+      const target = rawOrders.find(o => o.rowIndex === rowIndex);
+      if (target) {
+        target.assignedTo = assignTo;
+        if (byPost) {
+          target.status  = 'Uploaded';
+          target.docLink = '';
+          fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'savePostedOrders', orders: [target] })
+          }).catch(err => console.warn('Auto-save to Posted_Orders failed:', err));
+        }
+      }
+      renderFilteredData();
+    } catch(e) {
+      showToast('Error saving assignment. Please try again.', 'error');
+    }
+  }
+
+  // ── Upload document (invoice) ─────────────────────────────────────────────────
+  function uploadDocument(rowIndex) {
+    // Validate mandatory attachment date
+    const attDateInput = document.getElementById(`attDate_${rowIndex}`);
+    const attDate = attDateInput ? attDateInput.value : '';
+    if (!attDate) {
+      showToast('Attachment Date is required before uploading.', 'warning');
+      if (attDateInput) { attDateInput.style.borderColor = '#ef4444'; attDateInput.focus(); }
+      return;
+    }
+
+    const fileInput = document.getElementById(`file_${rowIndex}`);
+    if (!fileInput || !fileInput.files.length) {
+      showToast('Please choose a file first.', 'warning');
+      return;
+    }
+    const file = fileInput.files[0];
+    const actionCell = document.getElementById(`act_${rowIndex}`);
+    actionCell.innerHTML = '<small style="color:var(--primary);font-weight:bold;">Uploading to Drive...</small>';
+
+    const reader = new FileReader();
+    reader.onload = async function(e) {
+      const rawData = e.target.result.split(',')[1];
+      try {
+        const response = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'uploadDoc',
+            rowIndex: rowIndex,
+            fileData: rawData,
+            fileName: file.name,
+            mimeType: file.type,
+            attachmentDate: attDate
+          })
+        });
+        const res = await response.json();
+        if (res.success) {
+          const target = rawOrders.find(o => o.rowIndex === rowIndex);
+          if (target) {
+            target.status = 'Uploaded';
+            target.docLink = res.url;
+            target.attachmentDate = attDate;
+          }
+          showToast('Document uploaded successfully!', 'success');
+          renderFilteredData();
+        } else {
+          showToast('Upload failed: ' + res.error, 'error');
+          renderFilteredData();
+        }
+      } catch (err) {
+        showToast('Server communication error.', 'error');
+        renderFilteredData();
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ── Toggle detail row ─────────────────────────────────────────────────────────
+  function toggleDetail(rowIndex) {
+    const det = document.getElementById(`det_${rowIndex}`);
+    const btn = document.getElementById(`dtbtn_${rowIndex}`);
+    if (!det) return;
+    const isHidden = det.style.display === 'none';
+    det.style.display = isHidden ? 'table-row' : 'none';
+    if (btn) btn.textContent = isHidden ? '📋 Details ▲' : '📋 Details ▼';
+  }
+
+  // ── Save details row (Party Sign Date, Handover Bill) ───────────────────────
+  async function saveDetailsRow(rowIndex) {
+    const signDate = (document.getElementById(`det_sign_${rowIndex}`) || {}).value || '';
+    const handover = (document.getElementById(`det_hdl_${rowIndex}`)  || {}).value || '';
+    const payload = { action: 'updateHandoverInfo', rowIndex, partySignDate: signDate, handoverBill: handover };
+    try {
+      const res  = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (data.success) {
+        const target = rawOrders.find(o => o.rowIndex === rowIndex);
+        if (target) { target.partySignDate = signDate; target.handoverBill = handover; }
+        showToast('Saved successfully!', 'success');
+      } else {
+        showToast('Save failed: ' + (data.error || 'Unknown error'), 'error');
+      }
+    } catch(e) {
+      showToast('Error saving. Please try again.', 'error');
+    }
+  }
+
+  // ── Show modify-doc upload form in action cell ────────────────────────────────
+  function showModifyDoc(rowIndex) {
+    const actionCell = document.getElementById(`act_${rowIndex}`);
+    if (!actionCell) return;
+    actionCell.innerHTML = `
+      <div style="margin-bottom:6px;">
+        <div style="font-size:10px;font-weight:600;color:#b91c1c;margin-bottom:3px;">Attachment Date *</div>
+        <input type="date" id="attDate_${rowIndex}"
+          style="width:100%;font-size:11px;padding:4px 7px;border-radius:5px;border:1px solid #fca5a5;" />
+      </div>
+      <input type="file" id="file_${rowIndex}" style="width:100%;font-size:11px;" />
+      <div style="display:flex;gap:4px;margin-top:4px;">
+        <button onclick="uploadDocument(${rowIndex})" style="flex:1;">Upload</button>
+        <button onclick="renderFilteredData()" style="background:#64748b;flex:1;">Cancel</button>
+      </div>`;
+  }
+
+  // ── Remove document — Admin / Manager only ────────────────────────────────────
+  function removeDocument(rowIndex) {
+    const cell = document.getElementById(`act_${rowIndex}`);
+    if (!cell) return;
+    window[`_actBackup_${rowIndex}`] = cell.innerHTML;
+    cell.innerHTML = `
+      <div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:7px;padding:8px 10px;">
+        <div style="font-size:12px;font-weight:700;color:#dc2626;margin-bottom:7px;">🗑 Remove document?</div>
+        <div style="font-size:11px;color:#6b7280;margin-bottom:8px;">Status will revert to Pending.</div>
+        <div style="display:flex;gap:6px;">
+          <button onclick="confirmRemoveDoc(${rowIndex})" style="background:#dc2626;font-size:11px;padding:4px 10px;">Yes, Remove</button>
+          <button onclick="cancelRemoveDoc(${rowIndex})" style="background:#64748b;font-size:11px;padding:4px 10px;">Cancel</button>
+        </div>
+      </div>`;
+  }
+
+  function cancelRemoveDoc(rowIndex) {
+    const cell = document.getElementById(`act_${rowIndex}`);
+    if (cell && window[`_actBackup_${rowIndex}`]) cell.innerHTML = window[`_actBackup_${rowIndex}`];
+  }
+
+  async function confirmRemoveDoc(rowIndex) {
+    try {
+      const res  = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'removeDoc', rowIndex }) });
+      const data = await res.json();
+      if (data.success) {
+        const target = rawOrders.find(o => o.rowIndex === rowIndex);
+        if (target) { target.status = 'Pending'; target.docLink = ''; target.attachmentDate = ''; }
+        showToast('Document removed. Status reverted to Pending.', 'success');
+        renderFilteredData();
+      } else {
+        showToast('Remove failed: ' + (data.error || 'Unknown error'), 'error');
+        cancelRemoveDoc(rowIndex);
+      }
+    } catch(e) {
+      showToast('Error removing document. Please try again.', 'error');
+      cancelRemoveDoc(rowIndex);
+    }
+  }
+
+  // ── Toast notifications ──────────────────────────────────────────────────────
+  function showToast(message, type = 'info', duration = 3200) {
+    const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
+    const el = document.createElement('div');
+    el.className = `toast toast-${type}`;
+    el.innerHTML = `<span>${icons[type]||'ℹ️'}</span><span style="flex:1;">${message}</span>`;
+    document.getElementById('toastContainer').appendChild(el);
+    setTimeout(() => {
+      el.style.animation = 'toastOut 0.28s cubic-bezier(.4,0,.2,1) forwards';
+      setTimeout(() => el.remove(), 290);
+    }, duration);
+  }
+
+</script>
+
+<div id="toastContainer" class="toast-container"></div>
+</body>
+</html>
