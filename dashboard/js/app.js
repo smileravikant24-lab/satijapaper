@@ -3,15 +3,15 @@ import { state }                           from './state.js';
 import { handleLogout }                     from './ui/login.view.js?v=20261205_noblock1';
 import {
   updateCounts, filterCat, runFilter, paintSidebarUser
-}                                          from './ui/sidebar.view.js?v=20261205_off1';
-import { renderFiltered, secureOpen, getCardActions, getPrimaryAction } from './ui/cards.view.js?v=20261205_off1';
+}                                          from './ui/sidebar.view.js?v=20261205_ct1';
+import { renderFiltered, secureOpen, getCardActions, getPrimaryAction } from './ui/cards.view.js?v=20261205_ct1';
 import { showAdmin as _origShowAdmin }     from './admin/admin.view.js?v=20261204_sec1';
 import {
   openModal, closeModal, editUser, saveUser, deleteUserAct,
   onRoleChange, selectAllProcs
 }                                          from './admin/modal.view.js?v=20261204_sec1';
 import { canAccessProc }                   from './ui/access.js';
-import { PRODUCTS, DB, NAV_TABS }          from './data.js?v=20261205_off1';
+import { PRODUCTS, DB, NAV_TABS }          from './data.js?v=20261205_ct1';
 import { fetchBankDetails, getBankById } from './services/bank.service.js';
 import { fetchGodownList, getGodownList } from './services/godown.service.js';
 import { BANK_QR }                        from './bank-qr.js';
