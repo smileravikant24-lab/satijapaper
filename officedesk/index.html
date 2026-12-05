@@ -169,7 +169,7 @@ const { useState, useEffect, useCallback, useRef } = React;
 // ║  browser should print {"status":"OfficeDesk API is running"}║
 // ╚══════════════════════════════════════════════════════════════╝
 const CONFIG = {
-  GOOGLE_CLIENT_ID: '768240328001-153jkt92ph1ai4adgk69hdeg8amchtj5.apps.googleusercontent.com',
+  GOOGLE_CLIENT_ID: '347959572660-jl2k07qdhvqraj900jgfrbp9ljsddh62.apps.googleusercontent.com',
   APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbxVgtrYwVOwlhd0HpJ1ODdC_xvF2LFWPTbvYAPb_xOw75lW6EH9CSeFPj-QEevSlA7K/exec'
 };
 
@@ -416,24 +416,63 @@ function ReporterTaskInfo({ t, onReopen }) {
 // ║  LOGIN SCREEN
 // ══════════════════════════════════════════════════
 function LoginScreen({ onLogin }) {
+  const initialTicketEmail = (() => {
+    try {
+      if (sessionStorage.getItem('sp_officedesk_manual_logout') === '1') return '';
+      return String(sessionStorage.getItem('sp_officedesk_user_email') || '').trim();
+    } catch { return ''; }
+  })();
   const [error, setError] = useState(null);
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(Boolean(initialTicketEmail));
   const btnRef = useRef(null);
+  const ssoAttemptedRef = useRef(false);
 
   useEffect(() => {
+    if (ssoAttemptedRef.current || !initialTicketEmail) return;
+    ssoAttemptedRef.current = true;
+    (async () => {
+      try {
+        const result = await api('login', { email: initialTicketEmail });
+        if (result && result.success) {
+          const session = {
+            employee: result.employee,
+            email: (result.employee && result.employee.email) || initialTicketEmail,
+            picture: '',
+            credential: '',
+            loginTime: Date.now()
+          };
+          sessionStorage.setItem('officedesk_session', JSON.stringify(session));
+          onLogin(session);
+          return;
+        }
+        setError(`Dashboard account (${initialTicketEmail}) OfficeDesk me registered nahi hai. Apne authorized Gmail se Sign in karein.`);
+      } catch (err) {
+        setError(err.message || 'Auto sign-in failed. Please sign in with Google below.');
+      }
+      setChecking(false);
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (checking) return;
+    let cancelled = false;
+    let timer = null;
     const initGSI = () => {
-      if (!window.google?.accounts) { setTimeout(initGSI, 200); return; }
+      if (cancelled || !btnRef.current) return;
+      if (!window.google?.accounts) { timer = setTimeout(initGSI, 200); return; }
       google.accounts.id.initialize({
         client_id: CONFIG.GOOGLE_CLIENT_ID,
         callback: handleCredential,
         auto_select: false,
       });
+      btnRef.current.innerHTML = '';
       google.accounts.id.renderButton(btnRef.current, {
         theme: 'outline', size: 'large', width: 300, text: 'signin_with', shape: 'rectangular'
       });
     };
     initGSI();
-  }, []);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [checking]);
 
   const handleCredential = async (response) => {
     setChecking(true); setError(null);
@@ -447,6 +486,7 @@ function LoginScreen({ onLogin }) {
           picture: payload.picture, credential: response.credential,
           loginTime: Date.now()
         };
+        sessionStorage.removeItem('sp_officedesk_manual_logout');
         sessionStorage.setItem('officedesk_session', JSON.stringify(session));
         onLogin(session);
       } else {
@@ -713,6 +753,7 @@ function Dashboard({ session, onLogout }) {
 
   const handleLogout = () => {
     sessionStorage.removeItem('officedesk_session');
+    sessionStorage.setItem('sp_officedesk_manual_logout', '1');
     if (window.google?.accounts) google.accounts.id.disableAutoSelect();
     onLogout();
   };
