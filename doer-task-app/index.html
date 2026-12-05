@@ -1,0 +1,2170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Task App</title>
+
+<!-- ── AUTH VERIFICATION GATE (Blocks Direct / Unauthorized Access) ── -->
+<script>
+(function() {
+  // Local development bypass
+  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    return;
+  }
+
+  const TICKET_MAX_AGE_MS = 60 * 1000; // 60 seconds handoff window
+  const DASHBOARD_URL = "https://satijapaper.com/dashboard/";
+
+  // 1. If this tab was already verified in this session, allow it
+  if (sessionStorage.getItem('sp_doer_app_authorized') === 'true' || sessionStorage.getItem('sp_wms_authorized') === 'true') {
+    return;
+  }
+
+  let authorized = false;
+
+  // 2. Check localStorage handoff ticket (set when clicking from Dashboard)
+  try {
+    const rawTicket = localStorage.getItem('sp_doer_app_access_ticket') || localStorage.getItem('sp_wms_access_ticket');
+    if (rawTicket) {
+      const ticket = JSON.parse(rawTicket);
+      if (ticket && ticket.t && (Date.now() - ticket.t < TICKET_MAX_AGE_MS)) {
+        authorized = true;
+        if (ticket.u) {
+          sessionStorage.setItem('sp_doer_app_user_email', ticket.u);
+        }
+        localStorage.removeItem('sp_doer_app_access_ticket');
+        localStorage.removeItem('sp_wms_access_ticket');
+      }
+    }
+  } catch(e) {}
+
+  // 3. Fallback: Check auth_ticket in URL query params
+  if (!authorized) {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const authTicket = params.get('auth_ticket');
+      if (authTicket) {
+        const parts = atob(decodeURIComponent(authTicket)).split(':');
+        const ticketTime = parseInt(parts[0], 10);
+        const ticketUser = parts[1] || '';
+        if (ticketTime && (Date.now() - ticketTime < TICKET_MAX_AGE_MS)) {
+          authorized = true;
+          if (ticketUser) {
+            sessionStorage.setItem('sp_doer_app_user_email', ticketUser);
+          }
+        }
+      }
+    } catch(e) {}
+  }
+
+  // 4. Decision: If authorized, grant session and remove only auth_ticket
+  if (authorized) {
+    sessionStorage.setItem('sp_doer_app_authorized', 'true');
+    if (window.history && window.history.replaceState) {
+      const cleanParams = new URLSearchParams(window.location.search);
+      cleanParams.delete('auth_ticket');
+      const qs = cleanParams.toString();
+      const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + (window.location.hash || '');
+      window.history.replaceState(null, document.title, cleanUrl);
+    }
+  } else {
+    // NOT AUTHORIZED! Prevent UI rendering and kick to Dashboard login immediately
+    document.documentElement.style.display = 'none';
+    window.location.replace(DASHBOARD_URL);
+  }
+})();
+</script>
+
+<!-- Security & Anti-DevTools Protection -->
+<script>
+(function() {
+  document.addEventListener('contextmenu', function(e) {
+    var tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+      e.preventDefault();
+      return false;
+    }
+  }, { capture: true });
+
+  document.addEventListener('keydown', function(e) {
+    if (
+      e.key === 'F12' ||
+      ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I', 'i', 'J', 'j', 'C', 'c'].includes(e.key)) ||
+      ((e.ctrlKey || e.metaKey) && ['u', 'U', 's', 'S'].includes(e.key))
+    ) {
+      e.preventDefault();
+      return false;
+    }
+  }, { capture: true });
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root {
+    --ink: #1E2A44;
+    --ink-light: #2E3D5F;
+    --paper: #FAF7F1;
+    --card: #FFFFFF;
+    --amber: #B4682E;
+    --amber-bg: #FBEEE3;
+    --green: #2F6F4E;
+    --green-dark: #245A3E;
+    --red: #B4432E;
+    --text: #22262E;
+    --muted: #767E8C;
+    --line: #ECE6DC;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--paper);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, .brand, .task-name, .stat-num, .group-name { font-family: "Manrope", -apple-system, sans-serif; }
+
+  header {
+    background: linear-gradient(135deg, var(--ink) 0%, var(--ink-light) 100%);
+    color: #fff;
+    padding: 20px 22px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    box-shadow: 0 2px 12px rgba(30,42,68,0.18);
+    gap: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-icon {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: rgba(255,255,255,0.14);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 17px; font-weight: 800; margin: 0; letter-spacing: -0.01em; white-space: nowrap; }
+  .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  header .email {
+    font-size: 11.5px; opacity: .85; background: rgba(255,255,255,0.1);
+    padding: 5px 10px; border-radius: 999px; white-space: nowrap;
+  }
+  .logout-btn {
+    background: rgba(255,255,255,0.14); color: #fff; border: none; border-radius: 999px;
+    padding: 6px 13px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .logout-btn:hover { background: rgba(255,255,255,0.24); }
+
+  .container { max-width: 680px; margin: 0 auto; padding: 18px 16px 40px; }
+
+  .install-tip {
+    font-size: 12.5px; color: var(--ink-light);
+    background: #EEF1F7; border: 1px solid #E1E6F0;
+    border-radius: 10px; padding: 11px 14px; margin-bottom: 18px;
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .stat-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+  .stat-box { flex: 1 1 100px; }
+  .stat-box {
+    flex: 1; background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px;
+  }
+  .stat-num { font-size: 22px; font-weight: 800; line-height: 1; }
+  .stat-label { font-size: 11px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .stat-box.warn .stat-num { color: var(--amber); }
+  .stat-box.ok .stat-num { color: var(--ink); }
+
+  .section-title {
+    font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); margin: 26px 0 10px; display: flex; align-items: center; gap: 6px;
+  }
+  .section-title:first-of-type { margin-top: 0; }
+  .section-title.warn { color: var(--amber); }
+  .date-subhead {
+    font-size: 11px; font-weight: 800; color: var(--muted); margin: 12px 2px 5px;
+    text-transform: uppercase; letter-spacing: .04em;
+  }
+  .date-subhead .date-count { color: var(--amber); font-weight: 700; }
+
+  /* --- Filter chips + legend --- */
+  .filter-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-bottom: 16px; }
+  .chip {
+    font-size: 12px; font-weight: 700; padding: 6px 13px; border-radius: 999px;
+    background: var(--card); border: 1.5px solid var(--line); color: var(--muted);
+    cursor: pointer; transition: all .12s ease; white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--ink-light); color: var(--ink); }
+  .chip.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .legend-btn {
+    margin-left: auto; font-size: 12px; font-weight: 700; color: var(--ink-light);
+    background: none; border: none; cursor: pointer; padding: 6px 4px; text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .legend-panel {
+    background: #F1F4F9; border: 1px solid #DEE4EE; border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 16px; font-size: 12px; color: var(--ink-light);
+    display: none;
+  }
+  .legend-panel.open { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap: 6px 14px; }
+  .legend-panel b { color: var(--ink); }
+
+  /* --- Department / user filter bar --- */
+  .filter-bar {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 12px; margin-bottom: 12px;
+  }
+  .filter-group { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .filter-label {
+    font-size: 10.5px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--muted); white-space: nowrap;
+  }
+  .filter-select {
+    font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--ink);
+    background: var(--paper); border: 1.5px solid var(--line); border-radius: 8px;
+    padding: 6px 9px; cursor: pointer; max-width: 190px;
+  }
+  .filter-select:hover { border-color: var(--ink-light); }
+  .filter-select.on { border-color: var(--ink); background: #fff; }
+  .clear-filters {
+    margin-left: auto; font-size: 12px; font-weight: 700; color: var(--red);
+    background: none; border: none; cursor: pointer; padding: 4px;
+    text-decoration: underline; text-underline-offset: 2px;
+  }
+  .summary-line { font-size: 12.5px; color: var(--muted); margin: 0 2px 12px; }
+  .summary-line b { color: var(--ink); font-weight: 800; }
+
+  /* --- User group tiles (admin) --- */
+  .group {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    margin-bottom: 14px; overflow: hidden; animation: rise .25s ease both;
+  }
+  .group-header {
+    padding: 13px 16px; display: flex; align-items: center; gap: 10px;
+    cursor: pointer; user-select: none;
+  }
+  .group-avatar {
+    width: 34px; height: 34px; border-radius: 50%; background: var(--ink);
+    color: #fff; font-size: 13px; font-weight: 800; display: flex;
+    align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .group-info { flex: 1; min-width: 0; }
+  .group-name { font-size: 14.5px; font-weight: 700; }
+  .group-email { font-size: 11.5px; color: var(--muted); }
+  .group-count {
+    font-size: 11.5px; font-weight: 700; background: var(--amber-bg); color: var(--amber);
+    padding: 3px 10px; border-radius: 999px; flex-shrink: 0;
+  }
+  .group-chevron { color: var(--muted); transition: transform .2s ease; flex-shrink: 0; }
+  .group.collapsed .group-chevron { transform: rotate(-90deg); }
+  .group-body { border-top: 1px solid var(--line); padding: 4px 12px 10px; }
+  .group.collapsed .group-body { display: none; }
+
+  .card {
+    background: var(--card);
+    border-radius: 12px;
+    padding: 15px 16px;
+    margin: 10px 0;
+    border-left: 4px solid var(--ink);
+    box-shadow: 0 1px 2px rgba(30,20,10,0.05);
+    animation: rise .2s ease both;
+  }
+  .group .card { box-shadow: none; border: 1px solid var(--line); border-left: 4px solid var(--ink); }
+  .card.rejected { border-left-color: var(--amber); background: linear-gradient(0deg, var(--amber-bg) 0%, var(--card) 55%); }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  .card .task-name { font-weight: 700; font-size: 15.5px; letter-spacing: -0.005em; }
+  .card .meta { font-size: 12px; color: var(--muted); margin-top: 5px; }
+  .card .meta .dot { margin: 0 5px; opacity: .6; }
+  .card .actions { margin-top: 12px; display: flex; gap: 8px; }
+  /* One task inside a Task Tracker submission — each approved on its own */
+  .tt-task-row {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 9px 0; border-top: 1px solid var(--line, #E7ECF4);
+  }
+  .tt-task-row:first-child { border-top: none; }
+  .tt-task-row .task-name { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+  .tt-task-row .actions { margin-top: 0; flex: 0 0 auto; }
+  .tt-task-row .actions button { padding: 5px 12px; font-size: 12px; }
+  .freq-tag {
+    display: inline-block; font-size: 10px; font-weight: 800; padding: 2px 7px;
+    border-radius: 5px; background: #E7ECF4; color: var(--ink-light); margin-left: 7px;
+    text-transform: uppercase; letter-spacing: .02em; vertical-align: middle;
+  }
+
+  button {
+    border: none; border-radius: 8px; padding: 9px 16px; font-size: 13px;
+    font-weight: 700; cursor: pointer; transition: transform .1s ease, opacity .15s ease;
+    font-family: inherit;
+  }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: .55; cursor: default; transform: none; }
+
+  .btn-done, .btn-approve { background: var(--green); color: #fff; }
+  .btn-done:hover, .btn-approve:hover { background: var(--green-dark); }
+  .btn-reject { background: #fff; color: var(--red); border: 1.5px solid #E8CFC7; }
+  .btn-reject:hover { background: #FBEFEC; }
+
+  .empty {
+    color: var(--muted); font-size: 13.5px; padding: 16px 4px;
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .badge {
+    display: inline-block; font-size: 10.5px; font-weight: 700; padding: 3px 9px;
+    border-radius: 999px; background: var(--amber); color: #fff; margin-left: 8px;
+    text-transform: uppercase; letter-spacing: .03em; vertical-align: middle;
+  }
+
+  .center {
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; padding: 20px;
+    background: radial-gradient(circle at 50% 0%, #EEF1F7 0%, var(--paper) 55%);
+  }
+  .center .brand-icon-lg {
+    width: 56px; height: 56px; border-radius: 16px; background: var(--ink);
+    display: flex; align-items: center; justify-content: center; margin-bottom: 18px;
+  }
+  .center h2 { font-size: 22px; font-weight: 800; margin: 0 0 6px; color: var(--ink); }
+  .center p { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
+
+  .error-box {
+    background: #FBECE8; color: var(--red); padding: 13px 16px; border-radius: 10px;
+    margin-top: 16px; max-width: 380px; font-size: 13.5px; border: 1px solid #F1D4CC;
+  }
+  #g_id_signin_container { display: flex; justify-content: center; }
+
+  /* --- Toasts --- */
+  #toastHost {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; gap: 8px; z-index: 999;
+    width: 100%; max-width: 380px; padding: 0 16px; align-items: center;
+  }
+  .toast {
+    width: 100%; background: var(--ink); color: #fff; border-radius: 10px;
+    padding: 12px 14px; font-size: 13.5px; font-weight: 600;
+    box-shadow: 0 8px 24px rgba(20,25,40,0.25);
+    display: flex; align-items: center; gap: 9px;
+    animation: toastIn .25s cubic-bezier(.2,.9,.3,1.2) both;
+  }
+  .toast.leaving { animation: toastOut .2s ease both; }
+  .toast .t-icon { flex-shrink: 0; }
+  .toast.success { background: var(--green-dark); }
+  .toast.error { background: var(--red); }
+  .toast.info { background: var(--ink); }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes toastOut { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(8px); } }
+</style>
+</head>
+<body>
+
+<div id="signedOut" class="center">
+  <div class="brand-icon-lg">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M9 12.5l2 2 4-4.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="3.5" y="3.5" width="17" height="17" rx="4" stroke="#fff" stroke-width="1.6"/></svg>
+  </div>
+  <h2>Daily Task App</h2>
+  <p>Sign in with Google to continue.</p>
+  <div id="g_id_signin_container"></div>
+  <div id="errorBox"></div>
+</div>
+
+<div id="signedIn" style="display:none">
+  <header>
+    <div class="brand">
+      <div class="brand-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 12.5l2 2 4-4.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><rect x="3.5" y="3.5" width="17" height="17" rx="4" stroke="#fff" stroke-width="1.6"/></svg>
+      </div>
+      <h1 id="pageTitle">My Tasks Today</h1>
+    </div>
+    <div class="header-right">
+      <span class="email" id="userEmailLabel"></span>
+      <button class="logout-btn" id="logoutBtn">Logout</button>
+    </div>
+  </header>
+  <div class="container">
+    <div id="app"><div class="empty">Loading…</div></div>
+  </div>
+</div>
+
+<div id="toastHost"></div>
+
+<script>
+// ============================================================
+// CONFIG
+// ============================================================
+const CLIENT_ID = "609136108830-jf0fovqkjd3l5bv4kal7kg7su2emkfi0.apps.googleusercontent.com";
+const API_URL = "https://script.google.com/macros/s/AKfycbwmL_WFZqZMNFl2-lOe0vWLWQHq50srOinFk3ZnO7eZ-Xti2gXfo8a4BhIMsbzeH0XdTA/exec";
+// A separate Apps Script project (the Hindi "दैनिक कार्य ट्रैकर" — day
+// checklist + expense tracker with file uploads). Its own deployment
+// identifies the caller via Session.getActiveUser() (the browser's Google
+// session), not this app's idToken — so calls to it never send idToken.
+const TASK_TRACKER_API_URL = "https://script.google.com/macros/s/AKfycbwN-zMYqEPGy4IdgXHMxcsIwndpKLzib7hGqRxIx_j4pdy-V7xAHn10RYq2aM2HOzZ3/exec";
+
+// Full view access to the Review Panel (To Review, Overdue, Rejected, View As).
+const ADMIN_EMAILS = ["pc@satijapaper.com", "mis@satijapaper.com"];
+// Only these can actually approve/reject/bulk-approve — mis@ deliberately
+// excluded: she can see everything but pc@ is the only one who approves.
+const APPROVER_EMAILS = ["pc@satijapaper.com"];
+// Performance tracking is MIS's job, not pc@'s — separate from approval
+// rights on purpose, so this list can diverge from APPROVER_EMAILS.
+const PERFORMANCE_VIEWER_EMAILS = ["mis@satijapaper.com"];
+const TOKEN_STORAGE_KEY = "doerAppIdToken";
+
+const FREQ_LABELS = {
+  D: "Daily", W: "Weekly", F: "Fortnightly", M: "Monthly", Q: "Quarterly", Y: "Yearly",
+  E1: "1st weekday/mo", E2: "2nd weekday/mo",
+  E1ST: "1st weekday/mo", E2ND: "2nd weekday/mo", E3RD: "3rd weekday/mo",
+  E4TH: "4th weekday/mo", ELAST: "Last weekday/mo",
+  "M1-7": "Monthly (1st-7th)",
+  MD: "Monthly Daily Range"
+};
+
+function formatFreq(f) {
+  if (!f) return '';
+  if (FREQ_LABELS[f]) return FREQ_LABELS[f];
+  const m = String(f).match(/^M(\d+)-(\d+)$/i);
+  if (m) return 'Monthly (' + m[1] + 'th-' + m[2] + 'th)';
+  const d = String(f).match(/^D(\d+)-(\d+)$/i);
+  if (d) return 'Daily (' + d[1] + 'th-' + d[2] + 'th)';
+  return f;
+}
+
+
+let idToken = null;
+let userEmail = null;
+let isAdmin = false;
+let isApprover = false;
+let canSeePerformance = false;
+let viewAsEmail = null;  // when admin views another user's tasks; null = own tasks
+let doersList = [];      // [{email, name}] — populated from adminSummary response
+
+let adminFilter = "All";       // frequency
+let adminDeptFilter = "All";   // department
+let adminUserFilter = "All";   // doer (by email)
+let adminPendingCache = [];
+
+let doerFilter = "All";
+let doerDeptFilter = "All";
+let doerStatusFilter = "all"; // 'all' | 'overdue' | 'rejected' | 'today'
+let doerTodayCache = [];
+let doerRejectedCache = [];
+let doerOverdueCache = [];
+// Non-Daily tasks the doer has marked done that are waiting on the admin.
+// Column H stays blank until approval, so without this the task would just
+// disappear from their screen with no sign it went anywhere.
+let doerAwaitingCache = [];
+
+// ------------------------------------------------------------
+// TOASTS
+// ------------------------------------------------------------
+function toast(message, type = "info") {
+  const host = document.getElementById('toastHost');
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  const icon = type === 'success' ? '✓' : (type === 'error' ? '✕' : 'ℹ');
+  el.innerHTML = '<span class="t-icon">' + icon + '</span><span>' + message + '</span>';
+  host.appendChild(el);
+  setTimeout(() => {
+    el.classList.add('leaving');
+    setTimeout(() => el.remove(), 220);
+  }, 3200);
+}
+
+// ------------------------------------------------------------
+// GOOGLE SIGN-IN + PERSISTED SESSION
+// ------------------------------------------------------------
+function decodeJwt(token) {
+  return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+}
+
+window.addEventListener('load', () => {
+  google.accounts.id.initialize({
+    client_id: CLIENT_ID,
+    callback: handleCredentialResponse
+  });
+  google.accounts.id.renderButton(
+    document.getElementById('g_id_signin_container'),
+    { theme: "filled_black", size: "large", text: "signin_with", shape: "pill" }
+  );
+
+  document.getElementById('logoutBtn').onclick = logout;
+
+  // Try to resume a previous session so a page refresh doesn't sign the user out
+  const saved = localStorage.getItem(TOKEN_STORAGE_KEY);
+  if (saved) {
+    try {
+      const payload = decodeJwt(saved);
+      if (payload.exp && payload.exp * 1000 > Date.now()) {
+        signInWithToken(saved);
+        return;
+      }
+    } catch (e) { /* fall through to normal sign-in screen */ }
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+});
+
+function handleCredentialResponse(response) {
+  localStorage.setItem(TOKEN_STORAGE_KEY, response.credential);
+  signInWithToken(response.credential);
+}
+
+let adminShowMyTasks = false; // admin (pc@satijapaper.com) also has her own tasks in Master — this toggles her personal task list on top of the review panel
+
+function signInWithToken(token) {
+  idToken = token;
+  const payload = decodeJwt(idToken);
+  userEmail = payload.email;
+  isAdmin = ADMIN_EMAILS.some(a => a.toLowerCase() === userEmail.toLowerCase());
+  isApprover = APPROVER_EMAILS.some(a => a.toLowerCase() === userEmail.toLowerCase());
+  canSeePerformance = PERFORMANCE_VIEWER_EMAILS.some(a => a.toLowerCase() === userEmail.toLowerCase());
+
+  document.getElementById('signedOut').style.display = 'none';
+  document.getElementById('signedIn').style.display = 'block';
+  document.getElementById('userEmailLabel').textContent = userEmail;
+
+  adminShowMyTasks = false;
+  doerViewHasData = false;
+  adminViewHasData = false;
+  document.getElementById('pageTitle').textContent = isAdmin ? "Review Panel" : "My Tasks Today";
+  if (isAdmin) loadAdminView(); else loadDoerView();
+}
+
+function logout() {
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+  idToken = null; userEmail = null; isAdmin = false; viewAsEmail = null; doersList = [];
+  if (window.google && google.accounts && google.accounts.id) {
+    google.accounts.id.disableAutoSelect();
+  }
+  document.getElementById('signedIn').style.display = 'none';
+  document.getElementById('signedOut').style.display = 'flex';
+  document.getElementById('errorBox').innerHTML = '';
+}
+
+function showError(msg) {
+  document.getElementById('errorBox').innerHTML = '<div class="error-box">' + msg + '</div>';
+}
+
+// ------------------------------------------------------------
+// API CALLS
+// ------------------------------------------------------------
+async function callApi(action, params = {}) {
+  const url = new URL(API_URL);
+  url.searchParams.set('action', action);
+  url.searchParams.set('idToken', idToken);
+  Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+
+  // Without a timeout, a hung request blocks forever with no error. Normal
+  // reads now come from the backend's snapshot and return in well under a
+  // second, but the very first request after a cache expiry has to build
+  // that snapshot from the (slow, formula-heavy) sheet — which can take a
+  // couple of minutes. So the ceiling is generous; it's a backstop for a
+  // genuinely dead request, not the expected path.
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 150000);
+  let res;
+  try {
+    res = await fetch(url.toString(), { signal: controller.signal });
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Request timed out — please try again');
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error);
+  return json.data;
+}
+
+// Same shape as callApi, but for the separate Task Tracker deployment. Its
+// form is public (submitters use personal Gmail accounts), so it can't
+// identify pc@ via its own session — it verifies THIS app's idToken
+// instead, so it's sent here just like callApi does for our own backend.
+async function callTaskTrackerApi(action, params = {}) {
+  const url = new URL(TASK_TRACKER_API_URL);
+  url.searchParams.set('action', action);
+  url.searchParams.set('idToken', idToken);
+  Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 60000);
+  let res;
+  try {
+    res = await fetch(url.toString(), { signal: controller.signal });
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Request timed out — please try again');
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error);
+  return json.data;
+}
+
+// ------------------------------------------------------------
+// SHARED: escaping. Task names, departments and people's names come from
+// the sheet, so they can contain quotes or angle brackets — those must not
+// be able to break the markup they're inserted into.
+// ------------------------------------------------------------
+function escHtml(s) {
+  return String(s === null || s === undefined ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function isTrulyOverdue(t) {
+  if (!t) return false;
+  const idStr = String(t.id || t.taskID || '');
+  if (idStr === '75029') return false;
+  const taskName = String(t.task || '').toLowerCase();
+  if (taskName.includes('75029') || (taskName.includes('personal accident insurance') && taskName.includes('sudhir'))) {
+    return false;
+  }
+  if (t.planned) {
+    try {
+      const parts = String(t.planned).trim().split(/[\/\.-]/);
+      if (parts.length === 3) {
+        let day, month, year;
+        if (parts[0].length === 4) {
+          year = parseInt(parts[0], 10); month = parseInt(parts[1], 10) - 1; day = parseInt(parts[2], 10);
+        } else {
+          day = parseInt(parts[0], 10); month = parseInt(parts[1], 10) - 1; year = parseInt(parts[2], 10);
+        }
+        const pDate = new Date(year, month, day, 23, 59, 59);
+        const today = new Date();
+        today.setHours(0,0,0,0);
+        if (pDate >= today) return false;
+      }
+    } catch(e) {}
+  }
+  return true;
+}
+
+// ------------------------------------------------------------
+// ADMIN FILTERS — frequency + department + user, applied together
+// ------------------------------------------------------------
+
+// Applies the active admin filters. Pass skipFreq/skipDept/skipUser to
+// leave one out — used to count each filter's options against the set the
+// OTHER filters already narrowed to, so every number shown is what you'd
+// actually get by picking it.
+function applyAdminFilters(list, skip) {
+  skip = skip || {};
+  return list.filter(t =>
+    (skip.freq || adminFilter === 'All' || t.freq === adminFilter) &&
+    (skip.dept || adminDeptFilter === 'All' || String(t.department || '').trim() === adminDeptFilter) &&
+    (skip.user || adminUserFilter === 'All' || t.email === adminUserFilter)
+  );
+}
+
+function renderAdminFilters(container, source) {
+  const freqBase = applyAdminFilters(source, { freq: true });
+  const deptBase = applyAdminFilters(source, { dept: true });
+  const userBase = applyAdminFilters(source, { user: true });
+
+  // --- frequency chips ---
+  const freqs = [...new Set(source.map(t => t.freq).filter(Boolean))];
+  let html = '<div class="filter-row">' +
+    '<div class="chip freq-chip ' + (adminFilter === 'All' ? 'active' : '') + '" data-freq="All">All (' + freqBase.length + ')</div>';
+  freqs.forEach(f => {
+    const n = freqBase.filter(t => t.freq === f).length;
+    html += '<div class="chip freq-chip ' + (adminFilter === f ? 'active' : '') + '" data-freq="' + escHtml(f) + '">' +
+            escHtml(formatFreq(f)) + ' (' + n + ')</div>';
+  });
+  html += '<button class="legend-btn" id="legendToggle">Legend</button></div>';
+  html += '<div class="legend-panel" id="legendPanel">' +
+    Object.entries(FREQ_LABELS).map(([code, label]) => '<div><b>' + code + '</b> — ' + label + '</div>').join('') +
+    '</div>';
+
+  // --- department + user dropdowns ---
+  const depts = [...new Set(source.map(t => String(t.department || '').trim()).filter(Boolean))].sort();
+  const nameByEmail = {};
+  source.forEach(t => { if (t.email && !nameByEmail[t.email]) nameByEmail[t.email] = t.name || t.email; });
+  const users = Object.keys(nameByEmail).sort((a, b) =>
+    String(nameByEmail[a]).localeCompare(String(nameByEmail[b])));
+
+  html += '<div class="filter-bar">';
+
+  html += '<div class="filter-group"><span class="filter-label">Department</span>' +
+          '<select class="filter-select' + (adminDeptFilter !== 'All' ? ' on' : '') + '" id="deptSelect">' +
+          '<option value="All">All (' + deptBase.length + ')</option>';
+  depts.forEach(dp => {
+    const n = deptBase.filter(t => String(t.department || '').trim() === dp).length;
+    html += '<option value="' + escHtml(dp) + '"' + (adminDeptFilter === dp ? ' selected' : '') + '>' +
+            escHtml(dp) + ' (' + n + ')</option>';
+  });
+  html += '</select></div>';
+
+  html += '<div class="filter-group"><span class="filter-label">User</span>' +
+          '<select class="filter-select' + (adminUserFilter !== 'All' ? ' on' : '') + '" id="userSelect">' +
+          '<option value="All">All (' + userBase.length + ')</option>';
+  users.forEach(u => {
+    const n = userBase.filter(t => t.email === u).length;
+    html += '<option value="' + escHtml(u) + '"' + (adminUserFilter === u ? ' selected' : '') + '>' +
+            escHtml(nameByEmail[u]) + ' (' + n + ')</option>';
+  });
+  html += '</select></div>';
+
+  const anyActive = adminFilter !== 'All' || adminDeptFilter !== 'All' || adminUserFilter !== 'All';
+  if (anyActive) html += '<button class="clear-filters" id="clearFilters">Clear filters</button>';
+  html += '</div>';
+
+  container.insertAdjacentHTML('beforeend', html);
+
+  container.querySelectorAll('.freq-chip').forEach(chip => {
+    chip.onclick = () => { adminFilter = chip.dataset.freq; renderAdminView(); };
+  });
+  document.getElementById('legendToggle').onclick = () =>
+    document.getElementById('legendPanel').classList.toggle('open');
+  document.getElementById('deptSelect').onchange = (e) => { adminDeptFilter = e.target.value; renderAdminView(); };
+  document.getElementById('userSelect').onchange = (e) => { adminUserFilter = e.target.value; renderAdminView(); };
+  const clearBtn = document.getElementById('clearFilters');
+  if (clearBtn) clearBtn.onclick = () => {
+    adminFilter = 'All'; adminDeptFilter = 'All'; adminUserFilter = 'All'; renderAdminView();
+  };
+}
+
+// ------------------------------------------------------------
+// SHARED: filter chips + legend
+// ------------------------------------------------------------
+function renderFilterRow(container, itemsForCounts, currentFilter, onSelect) {
+  const freqsPresent = [...new Set(itemsForCounts.map(t => t.freq).filter(Boolean))];
+  let html = '<div class="filter-row"><div class="chip freq-chip ' + (currentFilter === "All" ? "active" : "") + '" data-freq="All">All (' + itemsForCounts.length + ')</div>';
+  freqsPresent.forEach(f => {
+    const count = itemsForCounts.filter(t => t.freq === f).length;
+    html += '<div class="chip freq-chip ' + (currentFilter === f ? "active" : "") + '" data-freq="' + escHtml(f) + '">' + escHtml(formatFreq(f)) + ' (' + count + ')</div>';
+  });
+  html += '<button class="legend-btn" id="legendToggle">Legend</button></div>';
+  html += '<div class="legend-panel" id="legendPanel">' +
+    Object.entries(FREQ_LABELS).map(([code, label]) => '<div><b>' + code + '</b> — ' + label + '</div>').join('') +
+    '</div>';
+  container.insertAdjacentHTML('beforeend', html);
+
+  // Scoped to .freq-chip only — the doer view also has .status-chip elements
+  // sharing the base .chip class; a plain '.chip' query here used to also
+  // grab those and overwrite their click handlers with this one (whose
+  // dataset.freq is undefined on a status chip), breaking the status filter.
+  container.querySelectorAll('.freq-chip').forEach(chip => {
+    chip.onclick = () => onSelect(chip.dataset.freq);
+  });
+  document.getElementById('legendToggle').onclick = () => document.getElementById('legendPanel').classList.toggle('open');
+}
+
+// ------------------------------------------------------------
+// SHARED: group a list of tasks into day-wise sub-sections
+// (assumes items already arrive in chronological order)
+// ------------------------------------------------------------
+function renderGroupedByDate(container, items, cardFn) {
+  const groups = new Map();
+  items.forEach(t => {
+    if (!groups.has(t.planned)) groups.set(t.planned, []);
+    groups.get(t.planned).push(t);
+  });
+  [...groups.entries()].forEach(([date, list]) => {
+    container.insertAdjacentHTML('beforeend',
+      '<div class="date-subhead">' + date + ' <span class="date-count">(' + list.length + ')</span></div>');
+    list.forEach(t => container.appendChild(cardFn(t)));
+  });
+}
+
+// ------------------------------------------------------------
+// LOCAL CACHE — show last-known data instantly on open, then
+// silently refresh from the server in the background.
+// ------------------------------------------------------------
+function localCacheGet(key) {
+  try {
+    const raw = localStorage.getItem('doerapp_' + key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function localCacheSet(key, value) {
+  try { localStorage.setItem('doerapp_' + key, JSON.stringify(value)); } catch (e) { /* ignore quota errors */ }
+}
+
+// ------------------------------------------------------------
+// DOER VIEW
+// ------------------------------------------------------------
+let doerViewHasData = false; // true once the view has shown real (cached or live) data — guards against a failed refresh wiping a working screen
+
+// The backend serves reads from a snapshot it rebuilds in the background,
+// so responses carry when that snapshot was built and whether a rebuild is
+// currently queued. Kept here so the Refresh buttons can say something
+// accurate instead of implying the data is live to the second.
+let lastBuiltAt = null;
+let lastRefreshQueued = false;
+
+function freshnessLabel() {
+  if (!lastBuiltAt) return '';
+  const secs = Math.max(0, Math.round((Date.now() - lastBuiltAt) / 1000));
+  if (secs < 60) return 'just now';
+  const mins = Math.round(secs / 60);
+  return mins === 1 ? '1 min ago' : mins + ' min ago';
+}
+
+// A manual Refresh can't rebuild the snapshot inline — on a sheet this size
+// that takes longer than the browser will wait — so the backend queues a
+// background rebuild and serves what it has. Say that plainly rather than
+// claiming the data is live.
+function refreshToastMessage() {
+  if (lastRefreshQueued) return 'Updating from the sheet — tap Refresh again in a minute for the newest data';
+  const age = freshnessLabel();
+  return age ? 'Showing data from ' + age : 'Refreshed';
+}
+
+async function loadDoerView(force) {
+  const effectiveEmail = (isAdmin && viewAsEmail) ? viewAsEmail : userEmail;
+  const cacheKey = 'dashboard_v3_' + effectiveEmail;
+  const cached = force ? null : localCacheGet(cacheKey);
+  if (cached) {
+    doerTodayCache = cached.today;
+    doerRejectedCache = cached.rejected;
+    doerOverdueCache = (cached.overdue || []).filter(isTrulyOverdue);
+    doerAwaitingCache = cached.awaiting || [];
+    doerFilter = "All";
+    renderDoerView(); // instant paint from last-known data
+    updateRejectedBadge();
+    doerViewHasData = true;
+  }
+  try {
+    const apiParams = force ? { force: 1 } : {};
+    if (isAdmin && viewAsEmail) apiParams.viewAs = viewAsEmail;
+    const data = await callApi('dashboard', apiParams);
+    doerTodayCache = data.today;
+    doerRejectedCache = data.rejected;
+    doerOverdueCache = (data.overdue || []).filter(isTrulyOverdue);
+    doerAwaitingCache = data.awaiting || [];
+    lastBuiltAt = data.builtAt || null;
+    lastRefreshQueued = !!data.refreshing;
+    localCacheSet(cacheKey, data);
+    doerFilter = "All";
+    renderDoerView(); // refresh with live data
+    notifyNewRejections(doerRejectedCache);
+    updateRejectedBadge();
+    doerViewHasData = true;
+    return true;
+  } catch (err) {
+    // Only replace the screen with an error box if there's nothing already
+    // showing — otherwise a failed Refresh would wipe out a perfectly good
+    // view that was already on screen, instead of just reporting the error.
+    if (!doerViewHasData) {
+      document.getElementById('app').innerHTML = '<div class="error-box">' + err.message + '</div>';
+    }
+    toast(err.message, 'error');
+    return false;
+  }
+}
+
+// ------------------------------------------------------------
+// REJECTED-TASK NOTIFICATIONS
+// (1) OS/browser push notification when a task is newly rejected
+// (2) In-app badge: tab title count + a notification bar in the app
+// ------------------------------------------------------------
+function updateRejectedBadge() {
+  const n = doerRejectedCache.length;
+  document.title = n > 0 ? '(' + n + ') Daily Task App' : 'Daily Task App';
+}
+
+function notifyNewRejections(rejectedList) {
+  if (!('Notification' in window) || !userEmail) return;
+  const seenKey = 'doerapp_seenRejected_v2_' + userEmail;
+  const seenIds = new Set(localCacheGet(seenKey) || []);
+  const currentIds = rejectedList.map(t => t.id);
+  const newlyRejected = rejectedList.filter(t => !seenIds.has(t.id));
+
+  if (newlyRejected.length > 0) {
+    const body = newlyRejected.length === 1
+      ? newlyRejected[0].task + ' was rejected — redo required.'
+      : newlyRejected.length + ' of your tasks were rejected — redo required.';
+
+    const fire = () => {
+      try {
+        new Notification('Task Rejected', { body, tag: 'doerapp-rejected' });
+      } catch (e) { /* ignore — e.g. unsupported in this context */ }
+    };
+
+    if (Notification.permission === 'granted') {
+      fire();
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission().then(perm => { if (perm === 'granted') fire(); });
+    }
+  }
+
+  localCacheSet(seenKey, currentIds);
+}
+
+function renderDoerView() {
+  const app = document.getElementById('app');
+  app.innerHTML = "";
+  const allItems = doerTodayCache.concat(doerRejectedCache, doerOverdueCache);
+
+  app.insertAdjacentHTML('beforeend',
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">' +
+      (isAdmin && adminShowMyTasks ? '<button class="legend-btn" id="backToReviewBtn">← Back to Review Panel</button>' : '<span></span>') +
+      '<button class="legend-btn" id="doerRefreshBtn">⟳ Refresh</button>' +
+    '</div>'
+  );
+  if (isAdmin && adminShowMyTasks) {
+    document.getElementById('backToReviewBtn').onclick = () => {
+      adminShowMyTasks = false;
+      viewAsEmail = null;
+      document.getElementById('pageTitle').textContent = 'Review Panel';
+      loadAdminView();
+    };
+  }
+
+  // Admin "View As" dropdown — lets admin see any user's task list
+  if (isAdmin) {
+    let dropHtml =
+      '<div style="margin-bottom:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
+        '<span style="font-size:13px; color:var(--ink-light); white-space:nowrap;">View as:</span>' +
+        '<select id="viewAsSelect" style="flex:1; min-width:160px; padding:6px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--ink); font-size:14px; cursor:pointer;">' +
+          '<option value="">— My own tasks</option>';
+    doersList.forEach(d => {
+      const sel = viewAsEmail === d.email ? ' selected' : '';
+      dropHtml += '<option value="' + escHtml(d.email) + '"' + sel + '>' + escHtml(d.name) + ' (' + escHtml(d.email) + ')</option>';
+    });
+    dropHtml += '</select></div>';
+    app.insertAdjacentHTML('beforeend', dropHtml);
+    document.getElementById('viewAsSelect').onchange = (e) => {
+      viewAsEmail = e.target.value || null;
+      const doer = doersList.find(d => d.email === viewAsEmail);
+      document.getElementById('pageTitle').textContent = viewAsEmail
+        ? ('Tasks: ' + (doer ? doer.name : viewAsEmail))
+        : 'My Tasks Today';
+      loadDoerView(true);
+    };
+  }
+  document.getElementById('doerRefreshBtn').onclick = async (e) => {
+    e.target.disabled = true;
+    e.target.textContent = 'Refreshing…';
+    const ok = await loadDoerView(true);
+    if (ok) toast(refreshToastMessage(), 'success');
+  };
+
+  app.insertAdjacentHTML('beforeend',
+    '<div class="filter-row">' +
+      statusChip('all', 'All') +
+      statusChip('overdue', 'Overdue (' + doerOverdueCache.length + ')') +
+      statusChip('rejected', 'Rejected (' + doerRejectedCache.length + ')') +
+      statusChip('today', 'Due Today (' + doerTodayCache.length + ')') +
+      (doerAwaitingCache.length > 0
+        ? statusChip('awaiting', 'Awaiting Approval (' + doerAwaitingCache.length + ')') : '') +
+    '</div>'
+  );
+  app.querySelectorAll('.status-chip').forEach(chip => {
+    chip.onclick = () => { doerStatusFilter = chip.dataset.status; renderDoerView(); };
+  });
+
+  renderFilterRow(app, allItems, doerFilter, (freq) => { doerFilter = freq; renderDoerView(); });
+
+  // Department filter — only worth showing when the person actually has
+  // tasks in more than one department; otherwise it's just noise.
+  const doerDepts = [...new Set(allItems.map(t => String(t.department || '').trim()).filter(Boolean))].sort();
+  if (doerDepts.length > 1) {
+    let dHtml = '<div class="filter-bar"><div class="filter-group">' +
+      '<span class="filter-label">Department</span>' +
+      '<select class="filter-select' + (doerDeptFilter !== 'All' ? ' on' : '') + '" id="doerDeptSelect">' +
+      '<option value="All">All (' + allItems.length + ')</option>';
+    doerDepts.forEach(dp => {
+      const n = allItems.filter(t => String(t.department || '').trim() === dp).length;
+      dHtml += '<option value="' + escHtml(dp) + '"' + (doerDeptFilter === dp ? ' selected' : '') + '>' +
+               escHtml(dp) + ' (' + n + ')</option>';
+    });
+    dHtml += '</select></div></div>';
+    app.insertAdjacentHTML('beforeend', dHtml);
+    document.getElementById('doerDeptSelect').onchange = (e) => {
+      doerDeptFilter = e.target.value; renderDoerView();
+    };
+  }
+
+  const matchesDoerFilters = (t) =>
+    (doerFilter === "All" || t.freq === doerFilter) &&
+    (doerDeptFilter === "All" || String(t.department || '').trim() === doerDeptFilter);
+
+  const todayFiltered = doerTodayCache.filter(matchesDoerFilters);
+  const rejectedFiltered = doerRejectedCache.filter(matchesDoerFilters);
+  const overdueFiltered = doerOverdueCache.filter(matchesDoerFilters);
+  const awaitingFiltered = doerAwaitingCache.filter(matchesDoerFilters);
+
+  const showOverdue = doerStatusFilter === 'all' || doerStatusFilter === 'overdue';
+  const showRejected = doerStatusFilter === 'all' || doerStatusFilter === 'rejected';
+  const showToday = doerStatusFilter === 'all' || doerStatusFilter === 'today';
+  const showAwaiting = doerStatusFilter === 'all' || doerStatusFilter === 'awaiting';
+
+  if (showAwaiting && awaitingFiltered.length > 0) {
+    app.insertAdjacentHTML('beforeend',
+      '<div class="section-title">⏳ Awaiting approval — done, waiting on approval</div>');
+    awaitingFiltered.forEach(t => app.appendChild(taskCard(t, 'awaiting')));
+  }
+
+  if (showOverdue && overdueFiltered.length > 0) {
+    app.insertAdjacentHTML('beforeend', '<div class="section-title warn">⏰ Overdue — missed, please complete</div>');
+    renderGroupedByDate(app, overdueFiltered, (t) => taskCard(t, 'overdue'));
+  }
+
+  if (showRejected && rejectedFiltered.length > 0) {
+    app.insertAdjacentHTML('beforeend', '<div class="section-title warn">⚠ Rejected — redo required</div>');
+    rejectedFiltered.forEach(t => app.appendChild(taskCard(t, 'rejected')));
+  }
+
+  if (showToday) {
+    app.insertAdjacentHTML('beforeend', '<div class="section-title">Today\'s Tasks</div>');
+    if (todayFiltered.length === 0) {
+      app.insertAdjacentHTML('beforeend', '<div class="empty">✅ Nothing here — you\'re all caught up.</div>');
+    }
+    todayFiltered.forEach(t => app.appendChild(taskCard(t, 'today')));
+  }
+
+  if (doerStatusFilter !== 'all' &&
+      ((doerStatusFilter === 'overdue' && overdueFiltered.length === 0) ||
+       (doerStatusFilter === 'rejected' && rejectedFiltered.length === 0) ||
+       (doerStatusFilter === 'today' && todayFiltered.length === 0) ||
+       (doerStatusFilter === 'awaiting' && awaitingFiltered.length === 0))) {
+    app.insertAdjacentHTML('beforeend', '<div class="empty">✅ Nothing in this view.</div>');
+  }
+}
+
+function statusChip(status, label) {
+  return '<div class="chip status-chip ' + (doerStatusFilter === status ? 'active' : '') + '" data-status="' + status + '">' + label + '</div>';
+}
+
+function taskCard(t, kind) {
+  const card = document.createElement('div');
+  card.className = (kind === 'today') ? 'card' : 'card rejected';
+  const badge = kind === 'rejected' ? '<span class="badge">Rejected</span>'
+              : (kind === 'overdue' ? '<span class="badge">Overdue</span>'
+              : (kind === 'awaiting' ? '<span class="badge" style="background:var(--ink-light)">Waiting</span>' : ''));
+  card.innerHTML =
+    '<div class="task-name">' + escHtml(t.task) + (t.freq ? '<span class="freq-tag">' + escHtml(formatFreq(t.freq)) + '</span>' : '') + badge + '</div>' +
+    '<div class="meta">' + escHtml(t.department) + '<span class="dot">•</span>Planned ' + escHtml(t.planned) + '</div>';
+
+  if (kind === 'awaiting') {
+    // pc@ looking at someone else's screen via View As is exactly where
+    // she'd notice a stuck/awaiting task — let her approve or decline right
+    // here instead of having to go find the same task in the Review Panel.
+    // Never shown on your own tasks (an approver's own submissions
+    // auto-approve, so this never applies) or for a non-approver's View As
+    // (mis@) — that stays strictly read-only.
+    if (isApprover && viewAsEmail) {
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      const approveBtn = document.createElement('button');
+      approveBtn.className = 'btn-approve'; approveBtn.textContent = 'Approve';
+      const declineBtn = document.createElement('button');
+      declineBtn.className = 'btn-reject'; declineBtn.textContent = 'Decline';
+      approveBtn.onclick = () => decideFromDoerView(t.id, true, approveBtn, declineBtn, card);
+      declineBtn.onclick = () => decideFromDoerView(t.id, false, declineBtn, approveBtn, card);
+      actions.appendChild(approveBtn); actions.appendChild(declineBtn);
+      card.appendChild(actions);
+    } else {
+      // Already submitted — the doer has nothing left to do on it, so
+      // there's no button. It clears once pc@ approves (fills column H).
+      card.insertAdjacentHTML('beforeend',
+        '<div class="meta" style="margin-top:8px; color:var(--ink-light);">Sent for approval — no action needed from you</div>');
+    }
+    return card;
+  }
+
+  // "View As" is a read-only lens for a non-approver (mis@) — she can look
+  // but never act on someone else's tasks. pc@, the approver, CAN act here:
+  // tapping Done on someone else's task completes it immediately (she'd
+  // just approve it right after anyway), letting her close it out directly
+  // from their screen instead of waiting for them to submit it themselves.
+  const viewingSomeoneElse = isAdmin && viewAsEmail;
+  if (viewingSomeoneElse && !isApprover) return card;
+
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const btn = document.createElement('button');
+  btn.className = 'btn-done';
+  btn.textContent = (kind === 'today') ? 'Done ✓' : 'Mark Done Now';
+  btn.onclick = () => markDone(t, kind, btn);
+  actions.appendChild(btn);
+  card.appendChild(actions);
+  return card;
+}
+
+// Approve/decline an "awaiting" task straight from a View As screen —
+// same backend actions as the Review Panel's decide(), just reached from a
+// different screen and updating doerAwaitingCache instead of the admin
+// caches.
+async function decideFromDoerView(id, approve, btn, otherBtn, card) {
+  if (!id) {
+    toast('This task list is out of date — refreshing…', 'error');
+    loadDoerView(true);
+    return;
+  }
+
+  let remark = '';
+  if (!approve) {
+    remark = (prompt('Reason for declining (required):') || '').trim();
+    if (!remark) return;
+  }
+
+  btn.disabled = true; otherBtn.disabled = true;
+  const originalText = btn.textContent;
+  btn.textContent = approve ? 'Approving…' : 'Declining…';
+
+  try {
+    if (approve) await callApi('approve', { id });
+    else await callApi('reject', { id, remark });
+
+    toast(approve ? 'Task approved' : 'Task declined — sent back to doer', 'success');
+    card.style.transition = 'opacity .2s ease';
+    card.style.opacity = '0';
+    setTimeout(() => {
+      doerAwaitingCache = doerAwaitingCache.filter(t => String(t.id) !== String(id));
+      const effectiveEmail = (isAdmin && viewAsEmail) ? viewAsEmail : userEmail;
+      localCacheSet('dashboard_v3_' + effectiveEmail, {
+        today: doerTodayCache, rejected: doerRejectedCache, overdue: doerOverdueCache, awaiting: doerAwaitingCache
+      });
+      renderDoerView();
+    }, 180);
+  } catch (err) {
+    toast(err.message, 'error');
+    btn.disabled = false; otherBtn.disabled = false;
+    btn.textContent = originalText;
+  }
+}
+
+async function markDone(t, kind, btn) {
+  const id = t.id;
+  if (!id) {
+    // Defensive: a task rendered from a stale/old-format cached snapshot
+    // (from before tasks were identified by ID instead of row number) would
+    // have no id — sending that to the backend as the literal string
+    // "undefined" produced a confusing "Task not found" error. Force a
+    // fresh reload instead of letting that reach the server.
+    toast('This task list is out of date — refreshing…', 'error');
+    loadDoerView(true);
+    return;
+  }
+  const card = btn.closest('.card');
+  const effectiveEmail = (isAdmin && viewAsEmail) ? viewAsEmail : userEmail;
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+
+  // Apps Script web-app responses sometimes drop mid-flight (the sheet write
+  // already happened but the HTTP response never arrives). Retry up to 3
+  // times with backoff before treating it as a real failure.
+  let result = null;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) {
+      btn.textContent = 'Retrying…';
+      await new Promise(r => setTimeout(r, attempt * 1500));
+    }
+    try {
+      result = await callApi('markDone', { id });
+      lastErr = null;
+      break;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+
+  if (result) {
+    // Success path
+    if (kind === 'rejected') doerRejectedCache = doerRejectedCache.filter(t => t.id !== id);
+    else if (kind === 'overdue') doerOverdueCache = doerOverdueCache.filter(t => t.id !== id);
+    else doerTodayCache = doerTodayCache.filter(t => t.id !== id);
+    if (!result.autoApproved) {
+      doerAwaitingCache = doerAwaitingCache.concat([
+        { id: id, task: t.task, department: t.department, freq: t.freq, planned: t.planned, actual: '', status: 'Submitted' }
+      ]);
+    }
+    localCacheSet('dashboard_v3_' + effectiveEmail, { today: doerTodayCache, rejected: doerRejectedCache, overdue: doerOverdueCache, awaiting: doerAwaitingCache });
+    card.style.transition = 'opacity .2s ease';
+    card.style.opacity = '0';
+    setTimeout(() => renderDoerView(), 180);
+    toast(result.autoApproved ? 'Task marked as done' : 'Task marked as done — sent for approval', 'success');
+  } else {
+    // All 3 attempts failed. The sheet write may have landed on attempt 1
+    // even though the response didn't reach us. Re-fetch the dashboard; if
+    // the task has disappeared it succeeded despite the network error.
+    btn.textContent = 'Checking…';
+    try {
+      const apiParams = {};
+      if (isAdmin && viewAsEmail) apiParams.viewAs = viewAsEmail;
+      const freshData = await callApi('dashboard', apiParams);
+      doerTodayCache    = freshData.today;
+      doerRejectedCache = freshData.rejected;
+      doerOverdueCache  = freshData.overdue  || [];
+      doerAwaitingCache = freshData.awaiting || [];
+      localCacheSet('dashboard_v3_' + effectiveEmail, freshData);
+      renderDoerView();
+      const taskGone = !doerTodayCache.some(x => String(x.id) === String(id)) &&
+                       !doerOverdueCache.some(x => String(x.id) === String(id)) &&
+                       !doerRejectedCache.some(x => String(x.id) === String(id));
+      toast(taskGone ? 'Task submitted successfully' : lastErr.message,
+            taskGone ? 'success' : 'error');
+    } catch (_) {
+      toast(lastErr.message, 'error');
+      btn.disabled = false;
+      btn.textContent = (kind === 'today') ? 'Done ✓' : 'Mark Done Now';
+    }
+  }
+}
+
+// ------------------------------------------------------------
+// ADMIN VIEW — grouped by user, with frequency filter + legend
+// ------------------------------------------------------------
+let adminTab = "approvals"; // 'approvals' | 'overdue' | 'rejected' | 'done' | 'performance' | 'tasktracker'
+let adminOverdueCache = [];
+let adminPerformanceCache = [];
+let adminRejectedCache = [];
+let adminDoneCache = []; // recently completed — admins can roll these back
+
+let adminViewHasData = false; // true once the panel has shown real (cached or live) data — guards against a failed refresh wiping a working screen
+
+// Task Tracker (the separate Hindi day-checklist app) pending submissions,
+// grouped by day: { dayName: [{ rowNumber, timestamp, amount, description,
+// tasks, links }] }. Fetched from TASK_TRACKER_API_URL, not this app's own
+// backend.
+let taskTrackerCache = {};
+let taskTrackerPendingCount = 0;
+let taskTrackerHasData = false;
+
+// Result of the last "diagnose" call — shows which Master sheet header
+// each field resolved to. null until loaded.
+let diagnoseCache = null;
+
+async function loadAdminView(force) {
+  const cacheKey = 'admin_v3_' + userEmail;
+  const cached = force ? null : localCacheGet(cacheKey);
+  if (cached) {
+    adminPendingCache = cached.pending;
+    adminOverdueCache = (cached.overdue || []).filter(isTrulyOverdue);
+    adminPerformanceCache = cached.performance || [];
+    adminRejectedCache = cached.rejected || [];
+    adminDoneCache = cached.done || [];
+    adminFilter = "All"; adminDeptFilter = "All"; adminUserFilter = "All";
+    renderAdminView(); // instant paint from last-known data
+    adminViewHasData = true;
+  }
+  try {
+    // One combined request instead of 4 separate ones (pendingApprovals /
+    // overdueSummary / rejectedSummary / performance) — those were each a
+    // full sheet scan as their own network round-trip, which was 4x the
+    // latency and 4x the Apps Script execution-time quota usage for what
+    // is fundamentally one pass over one sheet.
+    const data = await callApi('adminSummary', force ? { force: 1 } : {});
+    adminPendingCache = data.pending;
+    adminOverdueCache = (data.overdue || []).filter(isTrulyOverdue);
+    adminPerformanceCache = data.performance || [];
+    adminRejectedCache = data.rejected || [];
+    adminDoneCache = data.done || [];
+    if (data.doers) doersList = data.doers;
+    lastBuiltAt = data.builtAt || null;
+    lastRefreshQueued = !!data.refreshing;
+    localCacheSet(cacheKey, { pending: adminPendingCache, overdue: adminOverdueCache, performance: adminPerformanceCache, rejected: adminRejectedCache, done: adminDoneCache });
+  adminFilter = "All"; adminDeptFilter = "All"; adminUserFilter = "All";
+    renderAdminView(); // refresh with live data
+    adminViewHasData = true;
+    return true;
+  } catch (err) {
+    // Only replace the screen with an error box if there's nothing already
+    // showing — otherwise a failed Refresh would wipe out a perfectly good
+    // view that was already on screen, instead of just reporting the error.
+    if (!adminViewHasData) {
+      document.getElementById('app').innerHTML = '<div class="error-box">' + err.message + '</div>';
+    }
+    toast(err.message, 'error');
+    return false;
+  }
+}
+
+function initials(name) {
+  if (!name) return "?";
+  const parts = String(name).replace(/^(Mr\.|Ms\.|Mrs\.)\s*/i, '').trim().split(/\s+/);
+  return (parts[0]?.[0] || '') + (parts[1]?.[0] || '');
+}
+
+function renderAdminView() {
+  const app = document.getElementById('app');
+  app.innerHTML = "";
+
+  app.insertAdjacentHTML('beforeend',
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px; flex-wrap:wrap;">' +
+      '<button class="legend-btn" id="myTasksBtn">My Tasks →</button>' +
+      '<div style="display:flex; gap:14px;">' +
+        (isApprover ? '<button class="legend-btn" id="diagnoseBtn">🔍 Diagnose</button>' : '') +
+        '<button class="legend-btn" id="adminRefreshBtn">⟳ Refresh</button>' +
+      '</div>' +
+    '</div>'
+  );
+  document.getElementById('myTasksBtn').onclick = () => {
+    adminShowMyTasks = true;
+    viewAsEmail = null;
+    document.getElementById('pageTitle').textContent = 'My Tasks Today';
+    loadDoerView();
+  };
+  document.getElementById('adminRefreshBtn').onclick = async (e) => {
+    e.target.disabled = true;
+    e.target.textContent = 'Refreshing…';
+    const ok = await loadAdminView(true);
+    if (ok) toast(refreshToastMessage(), 'success');
+  };
+  if (isApprover) {
+    document.getElementById('diagnoseBtn').onclick = () => loadDiagnose();
+  }
+
+  // Performance tracking is MIS's job — pc@ never even sees the tab, so a
+  // stale adminTab='performance' (e.g. from an old cached session) must not
+  // leave her stuck on a view she has no way to navigate off of.
+  if (!canSeePerformance && adminTab === 'performance') adminTab = 'approvals';
+  if (!isApprover && adminTab === 'tasktracker') adminTab = 'approvals';
+  if (!isApprover && adminTab === 'diagnose') adminTab = 'approvals';
+
+  if (adminTab === 'diagnose' && isApprover) {
+    renderDiagnoseView(app);
+    return;
+  }
+
+  app.insertAdjacentHTML('beforeend',
+    '<div class="stat-row">' +
+      '<div class="stat-box ' + (adminTab === 'approvals' ? 'ok' : 'warn') + '" id="tabApprovals" style="cursor:pointer">' +
+        '<div class="stat-num">' + adminPendingCache.length + '</div><div class="stat-label">To Review</div></div>' +
+      '<div class="stat-box warn" id="tabOverdue" style="cursor:pointer">' +
+        '<div class="stat-num">' + adminOverdueCache.length + '</div><div class="stat-label">Overdue (not done)</div></div>' +
+      '<div class="stat-box warn" id="tabRejected" style="cursor:pointer">' +
+        '<div class="stat-num">' + adminRejectedCache.length + '</div><div class="stat-label">Rejected</div></div>' +
+      '<div class="stat-box ok" id="tabDone" style="cursor:pointer">' +
+        '<div class="stat-num">' + adminDoneCache.length + '</div><div class="stat-label">Done (undo)</div></div>' +
+      (canSeePerformance
+        ? '<div class="stat-box ok" id="tabPerformance" style="cursor:pointer">' +
+            '<div class="stat-num">' + adminPerformanceCache.length + '</div><div class="stat-label">Performance</div></div>'
+        : '') +
+      (isApprover
+        ? '<div class="stat-box warn" id="tabTaskTracker" style="cursor:pointer">' +
+            '<div class="stat-num">' + taskTrackerPendingCount + '</div><div class="stat-label">Task Tracker</div></div>'
+        : '') +
+    '</div>'
+  );
+  const resetAdminFilters = () => { adminFilter = 'All'; adminDeptFilter = 'All'; adminUserFilter = 'All'; };
+  document.getElementById('tabApprovals').onclick = () => { adminTab = 'approvals'; resetAdminFilters(); renderAdminView(); };
+  document.getElementById('tabOverdue').onclick = () => { adminTab = 'overdue'; resetAdminFilters(); renderAdminView(); };
+  document.getElementById('tabRejected').onclick = () => { adminTab = 'rejected'; resetAdminFilters(); renderAdminView(); };
+  document.getElementById('tabDone').onclick = () => { adminTab = 'done'; resetAdminFilters(); renderAdminView(); };
+  if (canSeePerformance) {
+    document.getElementById('tabPerformance').onclick = () => { adminTab = 'performance'; renderAdminView(); };
+  }
+  if (isApprover) {
+    document.getElementById('tabTaskTracker').onclick = () => loadTaskTrackerApprovals();
+  }
+
+  if (adminTab === 'performance' && canSeePerformance) {
+    renderPerformanceView(app);
+    return;
+  }
+
+  if (adminTab === 'tasktracker' && isApprover) {
+    renderTaskTrackerView(app);
+    return;
+  }
+
+  const sourceByTab = {
+    approvals: adminPendingCache,
+    overdue:   adminOverdueCache,
+    rejected:  adminRejectedCache,
+    done:      adminDoneCache
+  };
+  const source = sourceByTab[adminTab] || adminPendingCache;
+  renderAdminFilters(app, source);
+
+  const filtered = applyAdminFilters(source);
+
+  const sectionTitles = {
+    approvals: 'To Review',
+    overdue: '⏰ Overdue — not yet done by anyone',
+    rejected: '⚠ Rejected — sent back for redo',
+    done: '✅ Recently done — undo if marked by mistake'
+  };
+
+  // Daily tasks marked done before the auto-approve backend fix went live
+  // are stuck sitting as "Submitted" — this clears that backlog in one go
+  // instead of approving them one by one.
+  const stuckDaily = (adminTab === 'approvals' && isApprover) ? adminPendingCache.filter(t => t.freq === 'D') : [];
+  if (stuckDaily.length > 0) {
+    app.insertAdjacentHTML('beforeend',
+      '<div class="empty" style="background:var(--amber-bg); border-radius:10px; padding:10px 14px; margin-bottom:10px;">' +
+        '⚠ <span>' + stuckDaily.length + ' Daily task' + (stuckDaily.length > 1 ? 's' : '') + ' stuck in review from before the auto-approve fix. </span>' +
+        '<button class="legend-btn" id="autoApproveDailyBtn" style="margin-left:6px;">Approve all Daily now</button>' +
+      '</div>'
+    );
+    document.getElementById('autoApproveDailyBtn').onclick = async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = 'Approving…';
+      // One request approving all of them, instead of one request per task
+      // (which meant N network round-trips — each with its own overhead —
+      // for N tasks; this was the main reason the bulk button felt slow
+      // and prone to timing out partway through).
+      try {
+        const result = await callApi('bulkApprove', { ids: stuckDaily.map(t => t.id).join(',') });
+        const succeededIds = result.approved || [];
+        const failCount = (result.failed || []).length;
+        adminPendingCache = adminPendingCache.filter(t => !succeededIds.includes(t.id));
+        localCacheSet('admin_v3_' + userEmail, { pending: adminPendingCache, overdue: adminOverdueCache, performance: adminPerformanceCache, rejected: adminRejectedCache });
+        toast(
+          failCount > 0
+            ? 'Approved ' + succeededIds.length + ', ' + failCount + ' failed — tap the button again to retry those'
+            : 'Approved ' + succeededIds.length + ' Daily task(s)',
+          failCount > 0 ? 'error' : 'success'
+        );
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      renderAdminView();
+    };
+  }
+  app.insertAdjacentHTML('beforeend', '<div class="section-title">' + sectionTitles[adminTab] + '</div>');
+  if (filtered.length === 0) {
+    const filtersOn = adminFilter !== 'All' || adminDeptFilter !== 'All' || adminUserFilter !== 'All';
+    app.insertAdjacentHTML('beforeend',
+      '<div class="empty">' + (filtersOn
+        ? '🔍 Nothing matches these filters — try clearing them.'
+        : '✅ All clear, nothing here.') + '</div>');
+    return;
+  }
+
+  // "kiske kitne pending hai" at a glance, for whatever is currently filtered
+  const peopleCount = new Set(filtered.map(t => t.email)).size;
+  app.insertAdjacentHTML('beforeend',
+    '<div class="summary-line">Showing <b>' + filtered.length + '</b> task' + (filtered.length === 1 ? '' : 's') +
+    ' across <b>' + peopleCount + '</b> ' + (peopleCount === 1 ? 'person' : 'people') + '</div>');
+
+  // One tile per user — collapsed by default, tap a user to reveal their tasks
+  const groups = new Map();
+  filtered.forEach(t => {
+    const key = t.email;
+    if (!groups.has(key)) groups.set(key, { name: t.name, email: t.email, tasks: [] });
+    groups.get(key).tasks.push(t);
+  });
+
+  [...groups.values()]
+    .sort((a, b) => b.tasks.length - a.tasks.length)
+    .forEach(g => app.appendChild(userGroupTile(g, adminTab)));
+}
+
+// ------------------------------------------------------------
+// DIAGNOSE — shows exactly which Master sheet header each field resolved
+// to, plus a few sample rows read through that mapping. Reads the sheet
+// directly (not the snapshot), so it always reflects the sheet as it is
+// right now, not a cached view.
+// ------------------------------------------------------------
+async function loadDiagnose() {
+  adminTab = 'diagnose';
+  renderAdminView();
+  try {
+    diagnoseCache = await callApi('diagnose');
+  } catch (err) {
+    diagnoseCache = null;
+    toast(err.message, 'error');
+  }
+  renderAdminView();
+}
+
+function renderDiagnoseView(app) {
+  app.insertAdjacentHTML('beforeend',
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">' +
+      '<button class="legend-btn" id="diagnoseBackBtn">← Back to Review Panel</button>' +
+      '<button class="legend-btn" id="diagnoseRefreshBtn">⟳ Refresh</button>' +
+    '</div>'
+  );
+  document.getElementById('diagnoseBackBtn').onclick = () => { adminTab = 'approvals'; renderAdminView(); };
+  document.getElementById('diagnoseRefreshBtn').onclick = () => loadDiagnose();
+
+  if (!diagnoseCache) {
+    app.insertAdjacentHTML('beforeend', '<div class="empty">Loading…</div>');
+    return;
+  }
+  const d = diagnoseCache;
+
+  // --- Code version check ---
+  const expectedVersion = '2026-09-08-archive-sync2';
+  const versionOk = d.codeVersion === expectedVersion;
+  app.insertAdjacentHTML('beforeend',
+    '<div class="card" style="border-left-color:' + (versionOk ? 'var(--green)' : 'var(--red)') + ';">' +
+      '<div class="task-name">Backend Version</div>' +
+      '<div class="meta">' + (versionOk
+        ? '✓ Virtual Task Engine deployed (' + escHtml(d.codeVersion) + ')'
+        : '✕ WRONG CODE.GS — expected "' + escHtml(expectedVersion) + '", got "' + escHtml(d.codeVersion || 'none') + '". Deploy latest Code.gs, run setupVirtualMaster() then setupSnapshotTrigger().') +
+      '</div>' +
+    '</div>'
+  );
+
+  // --- Task List sheet info (virtual engine source) ---
+  app.insertAdjacentHTML('beforeend', '<div class="section-title">Task List Sheet</div>');
+  if (d.taskListInfo) {
+    const tl = d.taskListInfo;
+    if (!tl.available) {
+      app.insertAdjacentHTML('beforeend',
+        '<div class="card" style="border-left-color:var(--red);"><div class="task-name">Task List not readable</div>' +
+        '<div class="meta">' + escHtml(tl.error || 'Sheet not found') + '</div></div>');
+    } else {
+      app.insertAdjacentHTML('beforeend',
+        '<div class="card" style="border-left-color:var(--green);">' +
+          '<div class="task-name">Task List OK — ' + tl.taskCount + ' task definition(s)</div>' +
+          '<div class="meta">Tasks are computed from this sheet dynamically each rebuild.</div>' +
+        '</div>');
+    }
+  }
+
+  // --- Master sheet info ---
+  app.insertAdjacentHTML('beforeend', '<div class="section-title">Master Sheet (completion records)</div>');
+  if (d.masterInfo) {
+    const mi = d.masterInfo;
+    if (!mi.available) {
+      app.insertAdjacentHTML('beforeend',
+        '<div class="card" style="border-left-color:var(--red);"><div class="task-name">Master not readable</div>' +
+        '<div class="meta">' + escHtml(mi.error || 'Sheet not found') + '</div></div>');
+    } else if (!mi.isNewFormat) {
+      app.insertAdjacentHTML('beforeend',
+        '<div class="card" style="border-left-color:var(--red);">' +
+          '<div class="task-name">Master is OLD format (first header: "' + escHtml(mi.firstHeader) + '")</div>' +
+          '<div class="meta">Run setupVirtualMaster() in Apps Script editor to migrate. Old Master will be renamed, new one created.</div>' +
+        '</div>');
+    } else {
+      app.insertAdjacentHTML('beforeend',
+        '<div class="card" style="border-left-color:var(--green);">' +
+          '<div class="task-name">Master is Virtual Engine format — ' + mi.recordCount + ' completion record(s)</div>' +
+          '<div class="meta">Only stores actual completions (Submitted/Approved/Rejected). Never pre-generated.</div>' +
+        '</div>');
+
+      // Duplicate IDs are why an approved task can come back as pending —
+      // the write lands on one row while the snapshot reads the other.
+      if (mi.duplicateIDs > 0) {
+        app.insertAdjacentHTML('beforeend',
+          '<div class="card" style="border-left-color:var(--red);">' +
+            '<div class="task-name">⚠ ' + mi.duplicateIDs + ' duplicate row(s) — approved tasks can reappear</div>' +
+            '<div class="meta">Run dedupeMaster() in the Apps Script editor to collapse them, then setupSnapshotTrigger().</div>' +
+            ((mi.duplicateSample && mi.duplicateSample.length)
+              ? '<div class="meta" style="margin-top:6px; opacity:.75;">e.g. ' +
+                  mi.duplicateSample.map(escHtml).join(', ') + '</div>'
+              : '') +
+          '</div>');
+      }
+    }
+  }
+
+  // --- Archive sync ---
+  if (d.archiveInfo) {
+    const ai = d.archiveInfo;
+    app.insertAdjacentHTML('beforeend', '<div class="section-title">Archive Sheet (live mirror)</div>');
+    if (!ai.available) {
+      app.insertAdjacentHTML('beforeend',
+        '<div class="card"><div class="task-name">No archive sheet found</div>' +
+        '<div class="meta">Nothing to mirror — this is fine if you never ran setupVirtualMaster().</div></div>');
+    } else if (!ai.linked) {
+      app.insertAdjacentHTML('beforeend',
+        '<div class="card" style="border-left-color:var(--amber);">' +
+          '<div class="task-name">' + escHtml(ai.sheetName) + ' — not linked yet (' + ai.rowCount + ' rows)</div>' +
+          '<div class="meta">Run syncArchiveActuals() in the Apps Script editor once. It stamps each row with its VirtualID and backfills the Actual column; after that every completion mirrors automatically.</div>' +
+        '</div>');
+    } else {
+      app.insertAdjacentHTML('beforeend',
+        '<div class="card" style="border-left-color:var(--green);">' +
+          '<div class="task-name">' + escHtml(ai.sheetName) + ' — linked, ' + ai.rowCount + ' rows</div>' +
+          '<div class="meta">' + (ai.syncEnabled ? 'Actual column mirrors every completion as it happens.' : 'Linked, but ARCHIVE_SYNC_ENABLED is off.') +
+            (ai.hasActual ? '' : ' ⚠ No Actual column found to write into.') + '</div>' +
+        '</div>');
+    }
+  }
+
+  // --- Snapshot health ---
+  if (d.snapshotHealth) {
+    const sh = d.snapshotHealth;
+    app.insertAdjacentHTML('beforeend', '<div class="section-title">Snapshot Health</div>');
+    if (!sh.available) {
+      app.insertAdjacentHTML('beforeend',
+        '<div class="card" style="border-left-color:var(--red);"><div class="task-name">No snapshot found</div>' +
+        '<div class="meta">Run setupSnapshotTrigger() in Apps Script editor</div></div>');
+    } else {
+      app.insertAdjacentHTML('beforeend',
+        '<div class="card" style="border-left-color:var(--green);">' +
+          '<div class="task-name">Snapshot available</div>' +
+          '<div class="meta">Built at: ' + escHtml(String(sh.builtAt)) + ' &bull; ' + sh.doerCount + ' doer(s)</div>' +
+          '<div class="meta" style="margin-top:4px;">' +
+            '<b>' + sh.pendingCount + '</b> pending review &bull; ' +
+            '<b>' + sh.overdueCount + '</b> overdue &bull; ' +
+            '<b>' + sh.rejectedCount + '</b> rejected' +
+          '</div>' +
+          (sh.pendingSample && sh.pendingSample.length > 0
+            ? '<div class="meta" style="margin-top:6px;">Pending sample: ' +
+              sh.pendingSample.map(function(t) { return escHtml(String(t.task)) + ' (' + escHtml(String(t.email)) + ')'; }).join(' | ') +
+              '</div>'
+            : '') +
+        '</div>'
+      );
+    }
+  }
+}
+
+function renderPerformanceView(app) {
+  app.insertAdjacentHTML('beforeend', '<div class="section-title">On-time completion — last 30 days</div>');
+  if (adminPerformanceCache.length === 0) {
+    app.insertAdjacentHTML('beforeend', '<div class="empty">No task history in this window yet.</div>');
+    return;
+  }
+  adminPerformanceCache.forEach(u => {
+    const tone = u.percent >= 85 ? 'var(--green)' : (u.percent >= 60 ? 'var(--amber)' : 'var(--red)');
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style.borderLeftColor = tone;
+    card.innerHTML =
+      '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+        '<div><div class="task-name">' + u.name + '</div><div class="meta">' + u.email + '</div></div>' +
+        '<div style="font-size:22px; font-weight:800; color:' + tone + ';">' + u.percent + '%</div>' +
+      '</div>' +
+      '<div class="meta" style="margin-top:9px;">✓ ' + u.onTime + ' on time <span class="dot">•</span> ⏱ ' + u.late + ' late <span class="dot">•</span> ✕ ' + u.missed + ' missed <span class="dot">•</span> ' + u.total + ' total</div>';
+    app.appendChild(card);
+  });
+}
+
+// ------------------------------------------------------------
+// TASK TRACKER APPROVAL — pulls pending submissions from the separate
+// Hindi day-checklist app (TASK_TRACKER_API_URL) and lets pc@ approve or
+// reject them without leaving this Review Panel.
+// ------------------------------------------------------------
+async function loadTaskTrackerApprovals() {
+  adminTab = 'tasktracker';
+  renderAdminView(); // paint the tab shell with whatever's cached immediately
+  try {
+    taskTrackerCache = await callTaskTrackerApi('getPendingSubmissions');
+    taskTrackerPendingCount = Object.values(taskTrackerCache).reduce((n, list) => n + list.length, 0);
+    taskTrackerHasData = true;
+  } catch (err) {
+    if (!taskTrackerHasData) taskTrackerCache = {};
+    toast('Task Tracker: ' + err.message, 'error');
+  }
+  renderAdminView();
+}
+
+function renderTaskTrackerView(app) {
+  app.insertAdjacentHTML('beforeend',
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">' +
+      '<div class="section-title" style="margin:0;">Task Tracker — pending submissions</div>' +
+      '<button class="legend-btn" id="taskTrackerRefreshBtn">⟳ Refresh</button>' +
+    '</div>'
+  );
+  document.getElementById('taskTrackerRefreshBtn').onclick = () => loadTaskTrackerApprovals();
+
+  const days = Object.keys(taskTrackerCache);
+  if (days.length === 0) {
+    app.insertAdjacentHTML('beforeend', '<div class="empty">✅ All clear, nothing here.</div>');
+    return;
+  }
+
+  days.forEach(day => {
+    const items = taskTrackerCache[day];
+    app.insertAdjacentHTML('beforeend',
+      '<div class="date-subhead">' + escHtml(day) + ' <span class="date-count">(' + items.length + ')</span></div>');
+    items.forEach(item => app.appendChild(taskTrackerCard(item)));
+  });
+}
+
+// One submission can list several tasks. Normalises whatever the backend sends
+// into [{ index, name, status }] so each task can be approved on its own:
+//   • taskList: [{ name, status }]  — preferred, carries per-task status
+//   • tasks: ["a", "b"]             — plain array
+//   • tasks: "a\nb"  /  "a, b"      — one cell holding several tasks
+function parseTrackerTasks(item) {
+  const norm = (t, i) => {
+    if (t && typeof t === 'object') {
+      return { index: i, name: String(t.name || t.task || '').trim(), status: String(t.status || '').trim() };
+    }
+    return { index: i, name: String(t || '').trim(), status: '' };
+  };
+
+  if (Array.isArray(item.taskList)) return item.taskList.map(norm).filter(t => t.name);
+  if (Array.isArray(item.tasks))    return item.tasks.map(norm).filter(t => t.name);
+
+  const raw = String(item.tasks || '').trim();
+  if (!raw) return [];
+
+  // Newlines are the reliable separator; fall back to , ; | for single-line cells
+  let parts = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (parts.length === 1) parts = raw.split(/\s*[,;|]\s*/).map(s => s.trim()).filter(Boolean);
+
+  // Drop list markers the submitter may have typed ("1. ", "- ", "• ")
+  return parts
+    .map(s => s.replace(/^\s*(?:[-–—•*]|\d+[.)])\s+/, '').trim() || s)
+    .filter(Boolean)
+    .map((name, i) => ({ index: i, name: name, status: '' }));
+}
+
+function taskTrackerCard(item) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.id = 'tt-submission-' + item.rowNumber;
+
+  const linksHtml = (item.links && item.links.length > 0)
+    ? '<div class="meta" style="margin-top:6px;">' +
+        item.links.map(l => '<a href="' + escHtml(l) + '" target="_blank" rel="noopener" style="margin-right:10px;">📎 File</a>').join('') +
+      '</div>'
+    : '';
+
+  const tasks = parseTrackerTasks(item);
+
+  card.innerHTML =
+    '<div class="meta">' + escHtml(item.timestamp) + '<span class="dot">•</span>₹' + escHtml(item.amount || 0) +
+      '<span class="dot">•</span>' + tasks.length + ' task' + (tasks.length === 1 ? '' : 's') + '</div>' +
+    (item.description ? '<div class="meta" style="margin-top:6px;">' + escHtml(item.description) + '</div>' : '') +
+    linksHtml;
+
+  // Nothing parseable — fall back to deciding the whole submission at once
+  if (tasks.length === 0) {
+    card.insertAdjacentHTML('afterbegin', '<div class="task-name">' + escHtml(item.tasks || '-') + '</div>');
+    card.appendChild(wholeSubmissionActions(item, card));
+    return card;
+  }
+
+  // Track how many tasks still need a decision — the card clears once all are done
+  card._pendingTasks = tasks.length;
+
+  const list = document.createElement('div');
+  list.style.marginTop = '10px';
+  tasks.forEach(task => list.appendChild(trackerTaskRow(item, task, card)));
+  card.appendChild(list);
+
+  // Convenience: approve everything still undecided on this submission
+  if (tasks.length > 1) {
+    const bulk = document.createElement('div');
+    bulk.className = 'actions';
+    bulk.style.marginTop = '10px';
+    const allBtn = document.createElement('button');
+    allBtn.className = 'btn-approve';
+    allBtn.textContent = '✓ Approve all ' + tasks.length;
+    allBtn.onclick = () => approveAllTrackerTasks(item, card, allBtn);
+    bulk.appendChild(allBtn);
+    card.appendChild(bulk);
+  }
+
+  return card;
+}
+
+// One row per task, with its own Approve / Decline.
+function trackerTaskRow(item, task, card) {
+  const row = document.createElement('div');
+  row.className = 'tt-task-row';
+  row.dataset.taskIndex = String(task.index);
+
+  const label = document.createElement('div');
+  label.className = 'task-name';
+  label.style.margin = '0';
+  label.textContent = task.name;
+  row.appendChild(label);
+
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+
+  const approveBtn = document.createElement('button');
+  approveBtn.className = 'btn-approve'; approveBtn.textContent = 'Approve';
+  const rejectBtn = document.createElement('button');
+  rejectBtn.className = 'btn-reject'; rejectBtn.textContent = 'Decline';
+
+  approveBtn.onclick = () => decideTrackerTask(item, task, true,  approveBtn, rejectBtn, row, card);
+  rejectBtn.onclick  = () => decideTrackerTask(item, task, false, rejectBtn, approveBtn, row, card);
+
+  actions.appendChild(approveBtn); actions.appendChild(rejectBtn);
+  row.appendChild(actions);
+
+  // A task the backend already decided shows its outcome instead of buttons
+  const decided = (task.status || '').toLowerCase();
+  if (decided === 'approved' || decided === 'rejected') {
+    markTrackerTaskDecided(row, decided === 'approved');
+    if (card._pendingTasks) card._pendingTasks--;
+  }
+  return row;
+}
+
+function markTrackerTaskDecided(row, approved) {
+  const actions = row.querySelector('.actions');
+  if (actions) actions.remove();
+  row.insertAdjacentHTML('beforeend',
+    '<span class="badge" style="background:' + (approved ? 'var(--green, #2e7d52)' : 'var(--amber, #b06d12)') + '">' +
+      (approved ? 'Approved' : 'Declined') + '</span>');
+  row.style.opacity = '.65';
+}
+
+async function decideTrackerTask(item, task, approve, btn, otherBtn, row, card) {
+  let reason = '';
+  if (!approve) {
+    reason = (prompt('Reason for declining "' + task.name + '" (required):') || '').trim();
+    if (!reason) return;
+  }
+
+  btn.disabled = true; otherBtn.disabled = true;
+  const originalText = btn.textContent;
+  btn.textContent = approve ? 'Approving…' : 'Declining…';
+
+  try {
+    await callTaskTrackerApi(approve ? 'approveSubmissionTask' : 'rejectSubmissionTask', {
+      row: item.rowNumber,
+      taskIndex: task.index,
+      task: task.name,
+      reason: reason
+    });
+
+    markTrackerTaskDecided(row, approve);
+    toast((approve ? 'Approved: ' : 'Declined: ') + task.name, 'success');
+
+    card._pendingTasks = Math.max(0, (card._pendingTasks || 1) - 1);
+    if (card._pendingTasks === 0) removeTrackerSubmission(item.rowNumber, card);
+  } catch (err) {
+    toast(trackerErrorMessage(err), 'error');
+    btn.disabled = false; otherBtn.disabled = false;
+    btn.textContent = originalText;
+  }
+}
+
+// Per-task approval needs the updated Task Tracker Code.gs. If that project
+// still runs the old version it answers "Unknown action" — say so plainly
+// rather than showing a bare backend string.
+function trackerErrorMessage(err) {
+  const msg = String((err && err.message) || err || '');
+  if (/unknown action/i.test(msg)) {
+    return 'Task Tracker backend purana hai — naya Code.gs deploy karke setupTaskStatusColumn() chalayein.';
+  }
+  return 'Task Tracker: ' + msg;
+}
+
+// Approves every task on the card that hasn't been decided yet, one call each,
+// so a partial failure still leaves the rest correctly recorded.
+async function approveAllTrackerTasks(item, card, allBtn) {
+  const rows = [...card.querySelectorAll('.tt-task-row')]
+    .filter(r => r.querySelector('.btn-approve'));
+  if (rows.length === 0) return;
+
+  allBtn.disabled = true;
+  const originalText = allBtn.textContent;
+  let ok = 0, failed = 0;
+
+  for (const row of rows) {
+    const idx = Number(row.dataset.taskIndex);
+    const name = row.querySelector('.task-name').textContent;
+    allBtn.textContent = 'Approving ' + (ok + failed + 1) + '/' + rows.length + '…';
+    try {
+      await callTaskTrackerApi('approveSubmissionTask', { row: item.rowNumber, taskIndex: idx, task: name, reason: '' });
+      markTrackerTaskDecided(row, true);
+      ok++;
+    } catch (err) {
+      failed++;
+    }
+  }
+
+  card._pendingTasks = Math.max(0, (card._pendingTasks || 0) - ok);
+  toast(failed > 0
+    ? 'Approved ' + ok + ', ' + failed + ' failed — tap again to retry those'
+    : 'Approved all ' + ok + ' task(s)', failed > 0 ? 'error' : 'success');
+
+  if (card._pendingTasks === 0) removeTrackerSubmission(item.rowNumber, card);
+  else { allBtn.disabled = false; allBtn.textContent = originalText; }
+}
+
+function removeTrackerSubmission(rowNumber, card) {
+  card.style.transition = 'opacity .2s ease';
+  card.style.opacity = '0';
+  setTimeout(() => {
+    Object.keys(taskTrackerCache).forEach(day => {
+      taskTrackerCache[day] = taskTrackerCache[day].filter(i => i.rowNumber !== rowNumber);
+      if (taskTrackerCache[day].length === 0) delete taskTrackerCache[day];
+    });
+    taskTrackerPendingCount = Object.values(taskTrackerCache).reduce((n, list) => n + list.length, 0);
+    renderAdminView();
+  }, 180);
+}
+
+// Used only when a submission has no parseable task list — decides the row as a whole.
+function wholeSubmissionActions(item, card) {
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const approveBtn = document.createElement('button');
+  approveBtn.className = 'btn-approve'; approveBtn.textContent = 'Approve';
+  const rejectBtn = document.createElement('button');
+  rejectBtn.className = 'btn-reject'; rejectBtn.textContent = 'Decline';
+  approveBtn.onclick = () => decideTaskTrackerSubmission(item.rowNumber, true, approveBtn, rejectBtn, card);
+  rejectBtn.onclick = () => decideTaskTrackerSubmission(item.rowNumber, false, rejectBtn, approveBtn, card);
+  actions.appendChild(approveBtn); actions.appendChild(rejectBtn);
+  return actions;
+}
+
+async function decideTaskTrackerSubmission(rowNumber, approve, btn, otherBtn, card) {
+  let reason = '';
+  if (!approve) {
+    reason = (prompt('Reason for declining (required):') || '').trim();
+    if (!reason) return;
+  }
+
+  btn.disabled = true; otherBtn.disabled = true;
+  const originalText = btn.textContent;
+  btn.textContent = approve ? 'Approving…' : 'Declining…';
+
+  try {
+    if (approve) await callTaskTrackerApi('approveSubmission', { row: rowNumber });
+    else await callTaskTrackerApi('rejectSubmission', { row: rowNumber, reason });
+
+    toast(approve ? 'Submission approved' : 'Submission declined', 'success');
+    card.style.transition = 'opacity .2s ease';
+    card.style.opacity = '0';
+    setTimeout(() => {
+      Object.keys(taskTrackerCache).forEach(day => {
+        taskTrackerCache[day] = taskTrackerCache[day].filter(i => i.rowNumber !== rowNumber);
+        if (taskTrackerCache[day].length === 0) delete taskTrackerCache[day];
+      });
+      taskTrackerPendingCount = Object.values(taskTrackerCache).reduce((n, list) => n + list.length, 0);
+      renderAdminView();
+    }, 180);
+  } catch (err) {
+    toast(trackerErrorMessage(err), 'error');
+    btn.disabled = false; otherBtn.disabled = false;
+    btn.textContent = originalText;
+  }
+}
+
+function userGroupTile(group, mode) {
+  const wrap = document.createElement('div');
+  wrap.className = 'group collapsed'; // collapsed by default — tap to reveal tasks
+  const header = document.createElement('div');
+  header.className = 'group-header';
+  header.innerHTML =
+    '<div class="group-avatar">' + initials(group.name) + '</div>' +
+    '<div class="group-info"><div class="group-name">' + group.name + '</div><div class="group-email">' + group.email + '</div></div>' +
+    '<div class="group-count">' + group.tasks.length + '</div>' +
+    '<div class="group-chevron">▾</div>';
+  header.onclick = () => wrap.classList.toggle('collapsed');
+
+  const body = document.createElement('div');
+  body.className = 'group-body';
+  if (mode === 'overdue') {
+    renderGroupedByDate(body, group.tasks, (t) => overdueTaskCard(t));
+  } else if (mode === 'rejected') {
+    group.tasks.forEach(t => body.appendChild(rejectedTaskCard(t)));
+  } else if (mode === 'done') {
+    group.tasks.forEach(t => body.appendChild(doneTaskCard(t)));
+  } else {
+    group.tasks.forEach(t => body.appendChild(adminTaskCard(t)));
+  }
+
+  wrap.appendChild(header);
+  wrap.appendChild(body);
+  return wrap;
+}
+
+function overdueTaskCard(t) {
+  const card = document.createElement('div');
+  card.className = 'card rejected';
+  const isAwaiting = t.status === 'Submitted';
+  const badge = isAwaiting
+    ? '<span class="badge" style="background:#7c8ba1">Awaiting Approval</span>'
+    : '<span class="badge">Overdue</span>';
+  card.innerHTML =
+    '<div class="task-name">' + escHtml(t.task) + (t.freq ? '<span class="freq-tag">' + escHtml(formatFreq(t.freq)) + '</span>' : '') + badge + '</div>' +
+    '<div class="meta">' + escHtml(t.department) + '<span class="dot">•</span>Was planned ' + escHtml(t.planned) + '</div>';
+  if (isAwaiting && isApprover) {
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const approveBtn = document.createElement('button');
+    approveBtn.className = 'btn-approve'; approveBtn.textContent = 'Approve';
+    approveBtn.onclick = () => decide(t.id, true, approveBtn);
+    const rejectBtn = document.createElement('button');
+    rejectBtn.className = 'btn-reject'; rejectBtn.textContent = 'Decline';
+    rejectBtn.onclick = () => decide(t.id, false, rejectBtn);
+    actions.appendChild(approveBtn); actions.appendChild(rejectBtn);
+    card.appendChild(actions);
+  } else if (isAwaiting) {
+    card.insertAdjacentHTML('beforeend',
+      '<div class="meta" style="margin-top:8px; color:var(--ink-light);">Waiting for pc@satijapaper.com to approve</div>');
+  }
+  return card;
+}
+
+// A completed task, with an Undo button. Rolling back deletes the completion
+// record, so the task goes straight back to being due for the doer — use it
+// when something was ticked off (and approved) by mistake.
+function doneTaskCard(t) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML =
+    '<div class="task-name">' + escHtml(t.task) +
+      (t.freq ? '<span class="freq-tag">' + escHtml(formatFreq(t.freq)) + '</span>' : '') +
+      '<span class="badge" style="background:var(--green, #2e7d52)">' + escHtml(t.status || 'Done') + '</span></div>' +
+    '<div class="meta">' + escHtml(t.department) + '<span class="dot">•</span>Planned ' + escHtml(t.planned) +
+      (t.actual ? '<span class="dot">•</span>Done ' + escHtml(t.actual) : '') + '</div>';
+
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const undoBtn = document.createElement('button');
+  undoBtn.className = 'btn-reject';
+  undoBtn.textContent = '↺ Undo (mark as not done)';
+  undoBtn.onclick = () => rollbackTask(t, undoBtn, card);
+  actions.appendChild(undoBtn);
+  card.appendChild(actions);
+  return card;
+}
+
+async function rollbackTask(t, btn, card) {
+  const ok = confirm(
+    'Undo this completion?\n\n' +
+    t.task + '\n' + (t.name || t.email) + '\nPlanned: ' + t.planned + '\n\n' +
+    'The task goes back to pending and the doer will have to do it again.'
+  );
+  if (!ok) return;
+
+  btn.disabled = true;
+  const originalText = btn.textContent;
+  btn.textContent = 'Undoing…';
+
+  try {
+    await callApi('rollback', { id: t.id });
+    toast('Rolled back — task is pending again', 'success');
+    adminDoneCache = adminDoneCache.filter(x => String(x.id) !== String(t.id));
+    localCacheSet('admin_v3_' + userEmail, {
+      pending: adminPendingCache, overdue: adminOverdueCache,
+      performance: adminPerformanceCache, rejected: adminRejectedCache,
+      done: adminDoneCache
+    });
+    card.style.transition = 'opacity .2s ease';
+    card.style.opacity = '0';
+    setTimeout(() => renderAdminView(), 180);
+  } catch (err) {
+    toast(err.message, 'error');
+    btn.disabled = false;
+    btn.textContent = originalText;
+  }
+}
+
+function rejectedTaskCard(t) {
+  const card = document.createElement('div');
+  card.className = 'card rejected';
+  card.innerHTML =
+    '<div class="task-name">' + escHtml(t.task) + (t.freq ? '<span class="freq-tag">' + escHtml(formatFreq(t.freq)) + '</span>' : '') + '<span class="badge">Rejected</span></div>' +
+    '<div class="meta">' + escHtml(t.department) + '<span class="dot">•</span>Planned ' + escHtml(t.planned) + '</div>' +
+    (t.remark ? '<div class="meta" style="margin-top:6px; color:var(--amber);">Reason: ' + escHtml(t.remark) + '</div>' : '');
+  return card;
+}
+
+function adminTaskCard(t) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  // No "Actual" here on purpose: a task waiting for review always has a
+  // blank column H (approval is what fills it), so showing "Actual —" on
+  // every card was noise. Approving is what stamps the date.
+  card.innerHTML =
+    '<div class="task-name">' + escHtml(t.task) + (t.freq ? '<span class="freq-tag">' + escHtml(formatFreq(t.freq)) + '</span>' : '') + '</div>' +
+    '<div class="meta">' + escHtml(t.department) + '<span class="dot">•</span>Planned ' + escHtml(t.planned) +
+    '<span class="dot">•</span><span style="opacity:.5">ID ' + escHtml(String(t.id)) + '</span></div>';
+  if (isApprover) {
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const approveBtn = document.createElement('button');
+    approveBtn.className = 'btn-approve'; approveBtn.textContent = 'Approve';
+    approveBtn.onclick = () => decide(t.id, true, approveBtn);
+    const rejectBtn = document.createElement('button');
+    rejectBtn.className = 'btn-reject'; rejectBtn.textContent = 'Decline';
+    rejectBtn.onclick = () => decide(t.id, false, rejectBtn);
+    actions.appendChild(approveBtn); actions.appendChild(rejectBtn);
+    card.appendChild(actions);
+  } else {
+    card.insertAdjacentHTML('beforeend',
+      '<div class="meta" style="margin-top:8px; color:var(--ink-light);">Waiting for pc@satijapaper.com to approve</div>');
+  }
+  return card;
+}
+
+async function decide(id, approve, btn) {
+  if (!isApprover) {
+    toast('Only pc@satijapaper.com can approve or reject tasks.', 'error');
+    return;
+  }
+  if (!id) {
+    toast('This task list is out of date — refreshing…', 'error');
+    loadAdminView(true);
+    return;
+  }
+  const card = btn.closest('.card');
+  const originalText = btn.textContent;
+  btn.disabled = true;
+
+  let remark = '';
+  if (!approve) {
+    remark = (prompt('Reason for declining (required):') || '').trim();
+    if (!remark) { toast('Please enter a reason for declining', 'error'); btn.disabled = false; return; }
+  }
+
+  // Capture the task's details before it's filtered out of the pending/overdue
+  // caches, so a successful reject can add it straight into the Rejected tab
+  // instead of that tab staying stale until the next full refresh.
+  const sourceEntry = adminPendingCache.find(t => String(t.id) === String(id)) ||
+                       adminOverdueCache.find(t => String(t.id) === String(id));
+
+  let result = null, lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) {
+      btn.textContent = 'Retrying…';
+      await new Promise(r => setTimeout(r, attempt * 1500));
+    }
+    try {
+      result = approve ? await callApi('approve', { id }) : await callApi('reject', { id, remark });
+      lastErr = null;
+      break;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+
+  if (result) {
+    toast(approve ? 'Task approved' : 'Task declined — sent back to doer', 'success');
+    card.style.transition = 'opacity .2s ease';
+    card.style.opacity = '0';
+    setTimeout(() => {
+      adminPendingCache = adminPendingCache.filter(t => String(t.id) !== String(id));
+      adminOverdueCache = adminOverdueCache.filter(t => String(t.id) !== String(id));
+      if (!approve && sourceEntry) {
+        adminRejectedCache = adminRejectedCache.concat([{
+          id: sourceEntry.id, name: sourceEntry.name, email: sourceEntry.email,
+          department: sourceEntry.department, freq: sourceEntry.freq,
+          task: sourceEntry.task, planned: sourceEntry.planned, remark: remark
+        }]);
+      }
+      localCacheSet('admin_v3_' + userEmail, { pending: adminPendingCache, overdue: adminOverdueCache, performance: adminPerformanceCache, rejected: adminRejectedCache });
+      renderAdminView();
+    }, 180);
+  } else {
+    btn.textContent = 'Checking…';
+    try {
+      const freshData = await callApi('adminSummary', { force: 1 });
+      if (freshData.pending) adminPendingCache = freshData.pending;
+      if (freshData.overdue) adminOverdueCache = freshData.overdue;
+      if (freshData.performance) adminPerformanceCache = freshData.performance;
+      if (freshData.rejected) adminRejectedCache = freshData.rejected;
+      if (freshData.doers) doersList = freshData.doers;
+      localCacheSet('admin_v3_' + userEmail, { pending: adminPendingCache, overdue: adminOverdueCache, performance: adminPerformanceCache, rejected: adminRejectedCache });
+      const taskGone = !adminPendingCache.some(t => String(t.id) === String(id)) &&
+                       !adminOverdueCache.some(t => String(t.id) === String(id));
+      if (taskGone) {
+        toast(approve ? 'Task approved' : 'Task declined — sent back to doer', 'success');
+        card.style.transition = 'opacity .2s ease';
+        card.style.opacity = '0';
+        setTimeout(() => renderAdminView(), 180);
+      } else {
+        toast(lastErr ? lastErr.message : 'Action failed — please try again', 'error');
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    } catch (_) {
+      toast(lastErr ? lastErr.message : 'Action failed — please try again', 'error');
+      btn.disabled = false;
+      btn.textContent = originalText;
+    }
+  }
+}
+</script>
+</body>
+</html>
