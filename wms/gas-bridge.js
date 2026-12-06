@@ -5,7 +5,7 @@
  */
 (function () {
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzlacDY0a57_q_bnch1hLZRVIMX3l6-mcjwykdjes0dxLpmuWUcCOlZa-xGKwHm-mij/exec";
-    const CACHE_PREFIX = "sp_wms_cache_v1:";
+    const CACHE_PREFIX = "sp_wms_cache_v2:";
     const DATA_CACHE_KEYS = ["getDashboardData", "getProductMasterList", "getPartyList", "salesReportData"];
 
     window.APPS_SCRIPT_URL = APPS_SCRIPT_URL;
