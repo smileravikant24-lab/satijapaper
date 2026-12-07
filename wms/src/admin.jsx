@@ -297,6 +297,10 @@ function App() {
                 return Array.isArray(cached) && cached.length ? 'loaded' : 'idle';
             });
     const [salesReportError, setSalesReportError] = useState('');
+    const [pendingTruckPOs, setPendingTruckPOs] = useState(() => {
+        const cached = window.__wmsCache && window.__wmsCache.get('pendingTruckPOs');
+        return Array.isArray(cached) ? cached : [];
+    });
     const [expandedSalesReportRows, setExpandedSalesReportRows] = useState({});
     const [expandedCogsRows, setExpandedCogsRows] = useState({});
     const [expandedRevenueRows, setExpandedRevenueRows] = useState({});
@@ -359,20 +363,20 @@ function App() {
     const isConfigured = window.APPS_SCRIPT_URL && window.APPS_SCRIPT_URL !== "YOUR_APPS_SCRIPT_WEB_APP_URL_HERE";
 
     const loadSalesReport = (isAutomatic = false) => {
+        const autoRun = isAutomatic === true;
         if (salesReportLoadInFlight.current) return;
         salesReportLoadInFlight.current = true;
-        if (!isAutomatic) {
+        if (!autoRun) {
             setSalesReportStatus('loading');
             setSalesReportError('');
         }
         if (!isConfigured || typeof google === 'undefined') {
             salesReportLoadInFlight.current = false;
             setSalesReportError('Apps Script URL is not configured.');
-            if (!isAutomatic) setSalesReportStatus('error');
+            if (!autoRun) setSalesReportStatus('error');
             return;
         }
 
-        const today = new Date().toISOString().split('T')[0];
         const fetchGasLogs = sheetName => new Promise((resolve, reject) => {
             google.script.run
                 .withSuccessHandler(res => {
@@ -382,16 +386,12 @@ function App() {
                     } catch (err) { reject(err); }
                 })
                 .withFailureHandler(reject)
-                .getLogsByDateRange(sheetName, '1900-01-01', today);
+                .getLogsByDateRange(sheetName, '1900-01-01', '2099-12-31');
         });
 
         const fetchPurchaseOrders = () => {
             const cache = window.__wmsCache;
-            if (!isAutomatic && cache && cache.isFresh('purchaseOrdersTruck', 5 * 60 * 1000)) {
-                const cachedOrders = cache.get('purchaseOrdersTruck');
-                if (Array.isArray(cachedOrders)) return Promise.resolve(cachedOrders);
-            }
-            if (isAutomatic && cache) {
+            if (autoRun && cache) {
                 const cachedOrders = cache.get('purchaseOrdersTruck');
                 if (Array.isArray(cachedOrders) && cache.isFresh('purchaseOrdersTruck', 5 * 60 * 1000)) {
                     return Promise.resolve(cachedOrders);
@@ -418,16 +418,40 @@ function App() {
         ]).then(([salesRows, purchaseRows, purchaseOrders]) => {
             const enrichment = buildPurchaseEnrichmentMaps(purchaseRows, purchaseOrders);
             const prepared = salesRows.map(r => prepareSalesReportRow(r, enrichment));
+            const soldTruckPoKeys = new Set(
+                prepared
+                    .filter(r => r._reportWarehouse.toLowerCase() === 'by truck' && r._reportPO)
+                    .map(r => normLookupKey(r._reportPO))
+            );
+            const pendingMap = new Map();
+            (Array.isArray(purchaseRows) ? purchaseRows : []).forEach(pRow => {
+                const wh = String(reportField(pRow, ['Warehouse']) || String(pRow._sheetName || '').replace(/^PurchaseLog_/i, '')).trim();
+                if (wh.toLowerCase() !== 'by truck') return;
+                const poNo = String(reportField(pRow, ['PO No.', 'PO No', 'PO Number', 'Purchase Order No']) || '').trim();
+                const poKey = normLookupKey(poNo);
+                if (!poKey || soldTruckPoKeys.has(poKey)) return;
+                if (!pendingMap.has(poKey)) {
+                    const ordInfo = enrichment.orderDateByPo && enrichment.orderDateByPo.get(poKey);
+                    const pDate = ordInfo ? reportDateDisplay(ordInfo.dateKey) : reportDateDisplay(reportDateKey(reportField(pRow, ['Date'])));
+                    pendingMap.set(poKey, { poNo, date: pDate, qty: 0, items: 0 });
+                }
+                const entry = pendingMap.get(poKey);
+                entry.qty += reportNumber(reportField(pRow, ['Qty', 'Quantity']));
+                entry.items += 1;
+            });
+            const pendingList = [...pendingMap.values()].sort((a, b) => a.poNo.localeCompare(b.poNo, undefined, { numeric: true, sensitivity: 'base' }));
+            setPendingTruckPOs(pendingList);
+            if (window.__wmsCache) window.__wmsCache.set('pendingTruckPOs', pendingList);
             setSalesReportData(prepared);
             if (window.__wmsCache) window.__wmsCache.set('salesReportData', prepared);
             setSalesReportError('');
             const months = [...new Set(prepared.map(row => row._saleMonthKey).filter(month => month !== 'undated'))].sort();
-            if (months.length && !isAutomatic) setSalesReportMonth(months[months.length - 1]);
+            if (months.length && !autoRun) setSalesReportMonth(months[months.length - 1]);
             setSalesReportStatus('loaded');
         }).catch(err => {
             console.error('Sales report data error:', err);
             setSalesReportError((err && err.message) || 'Could not load sales report data.');
-            if (!isAutomatic) setSalesReportStatus('error');
+            if (!autoRun) setSalesReportStatus('error');
         }).finally(() => {
             salesReportLoadInFlight.current = false;
         });
@@ -2974,7 +2998,7 @@ function App() {
                                     <button onClick={downloadSalesReportExcel} disabled={salesReportStatus !== 'loaded' || !salesReportTableRows.length} className="px-4 py-2.5 bg-emerald-600 text-white rounded-xl font-black uppercase text-xs hover:bg-emerald-700 disabled:opacity-50">
                                         Download Excel ⬇
                                     </button>
-                                    <button onClick={loadSalesReport} disabled={salesReportStatus === 'loading'} className={`px-5 py-2.5 bg-slate-900 text-white rounded-xl font-black uppercase text-xs hover:bg-blue-700 disabled:opacity-60 ${salesReportStatus === 'loading' ? 'btn-spin' : ''}`}>
+                                    <button onClick={() => loadSalesReport(false)} disabled={salesReportStatus === 'loading'} className={`px-5 py-2.5 bg-slate-900 text-white rounded-xl font-black uppercase text-xs hover:bg-blue-700 disabled:opacity-60 ${salesReportStatus === 'loading' ? 'btn-spin' : ''}`}>
                                         {salesReportStatus === 'loading' ? 'Loading...' : 'Refresh'}
                                     </button>
                                 </div>
@@ -3037,6 +3061,16 @@ function App() {
                                     ) && (
                                         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-800 text-sm font-bold">
                                             PO No column was not returned by the SalesLog API. Confirm the header in column R of SalesLog_By Truck.
+                                        </div>
+                                    )}
+                                    {salesReportSource === 'By Truck' && pendingTruckPOs.length > 0 && (
+                                        <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 text-blue-900 text-xs flex flex-wrap items-center gap-2">
+                                            <span className="font-black uppercase tracking-wider text-[10px] text-blue-700">Purchased / Unsold By Truck (in Stock, no SalesLog entry yet):</span>
+                                            {pendingTruckPOs.map(p => (
+                                                <span key={p.poNo} className="px-2 py-0.5 rounded-md bg-white border border-blue-200 font-bold">
+                                                    {p.poNo} <span className="text-slate-400 font-semibold">({p.date} • Qty {n2(p.qty)})</span>
+                                                </span>
+                                            ))}
                                         </div>
                                     )}
                                     <div className="flex flex-wrap gap-2">
