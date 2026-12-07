@@ -1361,6 +1361,7 @@ function App() {
         salesReportDateRows.forEach(row => {
             if (salesReportView === 'po') {
                 vals.push(row._reportPO || 'PO not recorded');
+                if (row._reportBill) vals.push(row._reportBill);
             } else if (row[salesReportDimension]) {
                 vals.push(row[salesReportDimension]);
             }
@@ -1373,20 +1374,26 @@ function App() {
             const name = salesReportView === 'po' ? row._reportPO || 'PO not recorded' : row[salesReportDimension];
             if (!query) return true;
             if (String(name).toLowerCase().includes(query)) return true;
-            if (salesReportView === 'po' && row._reportPO) {
-                const mKey = row._purchaseMonthKey || row._saleMonthKey || 'undated';
-                const info = truckSerialMap.get(`${mKey}||${normLookupKey(row._reportPO)}`);
-                if (info && (`#${info.serial}`.includes(query) || String(info.serial) === query)) return true;
+            if (salesReportView === 'po') {
+                if (row._reportBill && String(row._reportBill).toLowerCase().includes(query)) return true;
+                if (row._reportPO) {
+                    const mKey = row._purchaseMonthKey || row._saleMonthKey || 'undated';
+                    const info = truckSerialMap.get(`${mKey}||${normLookupKey(row._reportPO)}`);
+                    if (info && (`#${info.serial}`.includes(query) || String(info.serial) === query)) return true;
+                }
             }
             return false;
         });
     }, [salesReportDateRows, salesReportSearch, salesReportView, salesReportDimension, truckSerialMap]);
     const salesReportSummary = useMemo(() => {
         const grouped = new Map();
+        const isGroupBySalesPersonNested = salesReportView === 'mills' || salesReportView === 'product' || salesReportView === 'warehouse';
         salesReportFilteredRows.forEach(row => {
             const d = getReportRowDateInfo(row);
             const name = salesReportView === 'po' ? row._reportPO || 'PO not recorded' : row[salesReportDimension];
-            const key = `${d.dateKey}||${String(name).toLowerCase()}`;
+            const key = salesReportView === 'po'
+                ? `${d.dateKey}||${String(name).toLowerCase()}`
+                : String(name).toLowerCase();
             if (!grouped.has(key)) {
                 const poLookupKey = salesReportView === 'po' && row._reportPO
                     ? `${row._purchaseMonthKey || row._saleMonthKey || 'undated'}||${normLookupKey(row._reportPO)}`
@@ -1394,19 +1401,28 @@ function App() {
                 const truckInfo = poLookupKey ? truckSerialMap.get(poLookupKey) : null;
                 grouped.set(key, {
                     rowKey: key,
-                    dateKey: d.dateKey, dateDisplay: d.dateDisplay,
+                    dateKey: d.dateKey, minDateKey: d.dateKey, maxDateKey: d.dateKey,
+                    dateDisplay: d.dateDisplay,
                     month: d.monthLabel, monthKey: d.monthKey, name,
+                    billSet: new Set(),
                     truckSerial: truckInfo ? truckInfo.serial : null,
                     truckMonthTotal: truckInfo ? truckInfo.total : null,
                     revenue: 0, cogs: 0, rawCost: 0, insurance: 0, freight: 0, totalGP: 0, totalQty: 0,
                     rawPriceTotal: 0, rawPriceQty: 0,
                     saleRateTotal: 0, saleRateQty: 0, buyPriceTotal: 0, buyPriceQty: 0,
-                    partyItemsMap: new Map()
+                    partyItemsMap: new Map(),
+                    transactions: []
                 });
             }
             const group = grouped.get(key);
+            if (d.dateKey !== 'undated') {
+                if (group.minDateKey === 'undated' || d.dateKey < group.minDateKey) group.minDateKey = d.dateKey;
+                if (group.maxDateKey === 'undated' || d.dateKey > group.maxDateKey) group.maxDateKey = d.dateKey;
+            }
+            if (row._reportBill) group.billSet.add(row._reportBill);
+            const rowCogs = (row._reportCOGS !== undefined ? row._reportCOGS : row._reportVariableCost) || 0;
             group.revenue += row._reportRevenue;
-            group.cogs += (row._reportCOGS !== undefined ? row._reportCOGS : row._reportVariableCost) || 0;
+            group.cogs += rowCogs;
             group.rawCost += row._reportRawPrice !== null && row._reportRawPrice !== undefined ? (row._reportRawPrice * row._reportQty) : 0;
             group.insurance += row._reportInsurance || 0;
             group.freight += row._reportFreight || 0;
@@ -1424,6 +1440,23 @@ function App() {
                 group.buyPriceTotal += row._reportBuyPrice * row._reportQty;
                 group.buyPriceQty += row._reportQty;
             }
+            group.transactions.push({
+                dateKey: d.dateKey,
+                dateDisplay: d.dateDisplay,
+                billNo: row._reportBill || '',
+                poNo: row._reportPO || '',
+                salesPerson: row._reportSalesPerson || 'Unknown',
+                party: row._reportParty || 'Unknown',
+                mill: row._reportMill || 'Unknown',
+                item: row._reportProduct || 'Unknown',
+                warehouse: row._reportWarehouse || 'Unknown',
+                qty: row._reportQty,
+                rate: row._reportRate,
+                buyPrice: row._reportBuyPrice,
+                revenue: row._reportRevenue,
+                cogs: rowCogs,
+                profit: row._reportProfit
+            });
             const detailParty = salesReportView === 'party' ? '' : row._reportParty;
             const detailItem = salesReportView === 'product' ? '' : row._reportProduct;
             const rawKey = row._reportRawPrice === null || row._reportRawPrice === undefined ? 'null' : Number(row._reportRawPrice).toFixed(2);
@@ -1458,9 +1491,32 @@ function App() {
                 const partyItems = [...row.partyItemsMap.values()].sort((a, b) =>
                     a.party.localeCompare(b.party) || a.item.localeCompare(b.item) || ((Number(a.rate) || 0) - (Number(b.rate) || 0))
                 );
+                const transactions = [...row.transactions].sort((a, b) => {
+                    if (isGroupBySalesPersonNested) {
+                        const spCmp = String(a.salesPerson).localeCompare(String(b.salesPerson), undefined, { sensitivity: 'base' });
+                        if (spCmp !== 0) return spCmp;
+                    }
+                    return String(b.dateKey).localeCompare(String(a.dateKey))
+                        || String(a.billNo).localeCompare(String(b.billNo), undefined, { numeric: true })
+                        || String(a.party).localeCompare(String(b.party))
+                        || String(a.item).localeCompare(String(b.item));
+                });
+                const dateKey = row.minDateKey || row.dateKey;
+                const dateDisplay = salesReportView === 'po'
+                    ? row.dateDisplay
+                    : (row.minDateKey === 'undated'
+                        ? 'Undated'
+                        : (row.minDateKey === row.maxDateKey
+                            ? reportDateDisplay(row.minDateKey)
+                            : `${reportDateDisplay(row.minDateKey)} → ${reportDateDisplay(row.maxDateKey)}`));
+                const billNos = [...row.billSet].join(', ');
                 return {
                     ...row,
+                    dateKey,
+                    dateDisplay,
+                    billNos,
                     partyItems,
+                    transactions,
                     uniquePartiesCount: new Set(partyItems.map(item => item.party).filter(Boolean)).size,
                     pctRevenue: totals.revenue ? row.revenue / totals.revenue * 100 : 0,
                     pctGP: row.revenue ? row.totalGP / row.revenue * 100 : 0,
@@ -1497,29 +1553,25 @@ function App() {
         if (!salesReportTableRows.length) return Toast.fire({ icon: 'warning', title: 'No GP rows to export.' });
         const dimLabel = salesReportView === 'po' ? 'PO No' : salesReportView === 'party' ? 'Party' : salesReportView === 'sales' ? 'Sales Person' : salesReportView === 'mills' ? 'Mill' : salesReportView === 'product' ? 'Product' : 'Warehouse';
         const headers = salesReportView === 'po'
-            ? ['Date', 'Date Basis', 'PO No', 'Truck No.', 'Party Name', 'Item', 'Qty', 'Sale Price', 'Buy Price', 'Revenue', '% Revenue', 'COGS', 'Raw Price', 'Raw Cost', 'Insurance', 'Freight', 'Total GP', '% GP', 'Verified']
-            : salesReportView === 'mills'
-                ? ['Date', 'Date Basis', 'Mill', 'Party Name', 'Item', 'Qty', 'Sale Price', 'Buy Price', 'Revenue', '% Revenue', 'COGS', 'Raw Price', 'Raw Cost', 'Insurance', 'Freight', 'Total GP', '% GP', 'Verified']
-                : salesReportView === 'product'
-                    ? ['Date', 'Date Basis', 'Product', 'Qty', 'Avg Sale Price', 'Avg Buy Price', 'Revenue', '% Revenue', 'COGS', 'Avg Raw Price', 'Raw Cost', 'Insurance', 'Freight', 'Total GP', '% GP', 'Verified']
-                    : ['Date', 'Date Basis', dimLabel, 'Revenue', '% Revenue', 'COGS', 'Avg Raw Price', 'Raw Cost', 'Insurance', 'Freight', 'Total GP', '% GP', 'Verified'];
+            ? ['Date', 'Date Basis', 'PO No', 'Invoice No.', 'Truck No.', 'Party Name', 'Item', 'Qty', 'Sale Price', 'Buy Price', 'Revenue', '% Revenue', 'COGS', 'Raw Price', 'Raw Cost', 'Insurance', 'Freight', 'Total GP', '% GP', 'Verified']
+            : salesReportView === 'product'
+                ? ['Date / Period', 'Date Basis', 'Product', 'Qty', 'Avg Sale Price', 'Avg Buy Price', 'Revenue', '% Revenue', 'COGS', 'Avg Raw Price', 'Raw Cost', 'Insurance', 'Freight', 'Total GP', '% GP', 'Verified']
+                : ['Date / Period', 'Date Basis', dimLabel, 'Transactions', 'Revenue', '% Revenue', 'COGS', 'Avg Raw Price', 'Raw Cost', 'Insurance', 'Freight', 'Total GP', '% GP', 'Verified'];
         const dateBasis = isPurchaseDateView ? 'Purchase Date' : 'Sale Date';
         const escCsv = (val) => '"' + (val !== undefined && val !== null ? String(val).replace(/"/g, '""') : '') + '"';
         const lines = [headers.map(escCsv).join(',')];
         const totalRev = salesReportSummary.totals.revenue;
         salesReportTableRows.forEach(row => {
             const verLabel = row.verified ? 'Yes' : 'No';
-            if (salesReportView === 'po' || salesReportView === 'mills') {
+            if (salesReportView === 'po') {
                 const detailList = row.partyItems.length ? row.partyItems : [{}];
                 detailList.forEach((item, idx) => {
                     const first = idx === 0;
                     const itemRev = item.revenue || 0;
                     const itemPctRev = totalRev ? (itemRev / totalRev * 100) : 0;
-                    const base = salesReportView === 'po'
-                        ? [first ? row.dateDisplay : '', first ? dateBasis : '', first ? row.name : '', first ? (row.truckSerial ? `#${row.truckSerial}/${row.truckMonthTotal}` : '-') : '']
-                        : [first ? row.dateDisplay : '', first ? dateBasis : '', first ? row.name : ''];
                     lines.push([
-                        ...base,
+                        first ? row.dateDisplay : '', first ? dateBasis : '', first ? row.name : '', first ? (row.billNos || '-') : '',
+                        first ? (row.truckSerial ? `#${row.truckSerial}/${row.truckMonthTotal}` : '-') : '',
                         item.party || '-',
                         item.item || '-',
                         item.qty !== undefined ? n2(item.qty) : '-',
@@ -1549,7 +1601,7 @@ function App() {
                 ].map(escCsv).join(','));
             } else {
                 lines.push([
-                    row.dateDisplay, dateBasis, row.name,
+                    row.dateDisplay, dateBasis, row.name, row.transactions.length,
                     n2(row.revenue, true), `${row.pctRevenue.toFixed(2)}%`,
                     n2(row.cogs, true), row.rawPrice !== null ? n2(row.rawPrice, true) : '-',
                     n2(row.rawCost, true), n2(row.insurance, true), n2(row.freight, true),
@@ -3039,7 +3091,7 @@ function App() {
                                 </label>
                                 <label className="space-y-1">
                                     <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                                        Search {salesReportView === 'po' ? 'PO No / Truck #' : salesReportView === 'party' ? 'Party' : salesReportView === 'sales' ? 'Sales Person' : salesReportView === 'mills' ? 'Mill' : salesReportView === 'product' ? 'Product' : 'Warehouse'}
+                                        Search {salesReportView === 'po' ? 'PO No / Inv No / Truck #' : salesReportView === 'party' ? 'Party' : salesReportView === 'sales' ? 'Sales Person' : salesReportView === 'mills' ? 'Mill' : salesReportView === 'product' ? 'Product' : 'Warehouse'}
                                     </span>
                                     <input list="sales-report-suggestions" value={salesReportSearch} onChange={e => setSalesReportSearch(e.target.value)} placeholder="Type to filter..." className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm" />
                                     <datalist id="sales-report-suggestions">
@@ -3127,10 +3179,10 @@ function App() {
                                                 <thead className="bg-slate-100 text-slate-700">
                                                     <tr>
                                                         {[
-                                                            { key: 'dateKey', label: `Date (${isPurchaseDateView ? 'PO' : 'Sale'})`, numeric: false },
-                                                            { key: 'name', label: salesReportView === 'po' ? 'PO No' : salesReportView === 'party' ? 'Party' : salesReportView === 'sales' ? 'Sales Person' : salesReportView === 'mills' ? 'Mill' : salesReportView === 'product' ? 'Product' : 'Warehouse', numeric: false },
-                                                            ...(salesReportView === 'po' ? [{ key: 'truckSerial', label: 'Truck No.', numeric: true }] : []),
-                                                            ...(salesReportView === 'po' || salesReportView === 'mills' ? [
+                                                            { key: 'dateKey', label: salesReportView === 'po' ? 'Date (PO)' : `Date / Period (${isPurchaseDateView ? 'PO' : 'Sale'})`, numeric: false },
+                                                            { key: 'name', label: salesReportView === 'po' ? 'PO No / Inv No.' : salesReportView === 'party' ? 'Party' : salesReportView === 'sales' ? 'Sales Person' : salesReportView === 'mills' ? 'Mill' : salesReportView === 'product' ? 'Product' : 'Warehouse', numeric: false },
+                                                            ...(salesReportView === 'po' ? [
+                                                                { key: 'truckSerial', label: 'Truck No.', numeric: true },
                                                                 { key: 'partyNames', label: 'Party Name', numeric: false },
                                                                 { key: 'items', label: 'Item', numeric: false },
                                                                 { key: 'itemQtys', label: 'Qty', numeric: false },
@@ -3162,10 +3214,8 @@ function App() {
                                                     {salesReportTableRows.length ? salesReportTableRows.flatMap((row, index) => {
                                                         const verifiedRowCls = row.verified ? 'bg-emerald-100/80 hover:bg-emerald-100' : '';
                                                         const totalRev = salesReportSummary.totals.revenue;
-                                                        if (salesReportView === 'po' || (salesReportView === 'mills' && expandedSalesReportRows[row.rowKey])) {
+                                                        if (salesReportView === 'po') {
                                                             const detailRows = row.partyItems.length ? row.partyItems : [null];
-                                                            const isMillsView = salesReportView === 'mills';
-                                                            const toggleExpand = isMillsView ? () => setExpandedSalesReportRows(prev => ({ ...prev, [row.rowKey]: !prev[row.rowKey] })) : undefined;
                                                             return detailRows.map((item, itemIndex) => {
                                                                 const isFirstRow = itemIndex === 0;
                                                                 const isFirstPartyRow = item && (itemIndex === 0 || row.partyItems[itemIndex - 1].party !== item.party);
@@ -3177,24 +3227,22 @@ function App() {
                                                                 const itemRev = item ? (item.revenue || 0) : row.revenue;
                                                                 const itemPctRev = totalRev ? (itemRev / totalRev * 100) : 0;
                                                                 return (
-                                                                    <tr key={`${row.dateKey}-${row.name}-${index}-${itemIndex}`} onClick={toggleExpand} className={`${verifiedRowCls || (isMillsView ? 'cursor-pointer bg-blue-50/40 hover:bg-blue-50' : 'hover:bg-blue-50')} ${isMillsView ? 'cursor-pointer' : ''}`}>
+                                                                    <tr key={`${row.dateKey}-${row.name}-${index}-${itemIndex}`} className={verifiedRowCls || 'hover:bg-blue-50'}>
                                                                         {isFirstRow && <td rowSpan={detailRows.length} className="p-2.5 text-slate-600 font-semibold whitespace-nowrap">{row.dateDisplay}</td>}
                                                                         {isFirstRow && (
                                                                             <td rowSpan={detailRows.length} className="p-2.5 font-bold text-slate-800 whitespace-nowrap">
-                                                                                <div>
-                                                                                    {isMillsView ? (
-                                                                                        <span className="inline-flex items-center gap-1.5">
-                                                                                            <span className="text-[10px] text-blue-600">▼</span>
-                                                                                            <span>{row.name}</span>
-                                                                                        </span>
-                                                                                    ) : row.name}
-                                                                                </div>
+                                                                                <div>{row.name}</div>
+                                                                                {row.billNos && (
+                                                                                    <div className="text-[11px] font-semibold text-blue-700 mt-0.5 whitespace-normal max-w-[200px]">
+                                                                                        Inv: {row.billNos}
+                                                                                    </div>
+                                                                                )}
                                                                                 {detailRows.length > 1 && (
                                                                                     <div className="text-[10px] font-semibold text-slate-400 mt-0.5">Total Rev: ₹{n2(row.revenue, true)}</div>
                                                                                 )}
                                                                             </td>
                                                                         )}
-                                                                        {salesReportView === 'po' && isFirstRow && (
+                                                                        {isFirstRow && (
                                                                             <td rowSpan={detailRows.length} className="p-2.5 text-right whitespace-nowrap">
                                                                                 {row.truckSerial ? (
                                                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 font-black">
@@ -3219,43 +3267,24 @@ function App() {
                                                                 );
                                                             });
                                                         }
-                                                        if (salesReportView === 'mills') {
-                                                            return [
-                                                                <tr key={`${row.dateKey}-${row.name}-${index}`} onClick={() => setExpandedSalesReportRows(prev => ({ ...prev, [row.rowKey]: true }))} className={`cursor-pointer transition ${verifiedRowCls || 'hover:bg-blue-50'}`}>
-                                                                    <td className="p-2.5 text-slate-600 font-semibold whitespace-nowrap">{row.dateDisplay}</td>
-                                                                    <td className="p-2.5 font-bold text-slate-800">
-                                                                        <span className="inline-flex items-center gap-1.5">
-                                                                            <span className="text-[10px] text-blue-600">▶</span>
-                                                                            <span>{row.name}</span>
-                                                                        </span>
-                                                                    </td>
-                                                                    <td className="p-2.5 font-semibold text-slate-500">{row.uniquePartiesCount} {row.uniquePartiesCount === 1 ? 'Party' : 'Parties'}</td>
-                                                                    <td className="p-2.5 text-slate-500">{row.partyItems.length} {row.partyItems.length === 1 ? 'Item' : 'Items'}</td>
-                                                                    <td className="p-2.5 text-right font-semibold">{n2(row.totalQty)}</td>
-                                                                    <td className="p-2.5 text-right whitespace-nowrap">{row.salePrice === null ? '-' : `₹${n2(row.salePrice, true)}`}</td>
-                                                                    <td className="p-2.5 text-right whitespace-nowrap">{row.buyPrice === null ? '-' : `₹${n2(row.buyPrice, true)}`}</td>
-                                                                    {renderRevenueCell(row)}
-                                                                    <td className="p-2.5 text-right">{row.pctRevenue.toFixed(2)}%</td>
-                                                                    {renderCogsCell(row, 1)}
-                                                                    <td className="p-2.5 text-right font-black text-emerald-700 whitespace-nowrap">₹{n2(row.totalGP, true)}</td>
-                                                                    <td className="p-2.5 text-right"><span className={`px-2 py-1 rounded-full font-bold ${row.pctGP < 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>{row.pctGP.toFixed(2)}%</span></td>
-                                                                    {renderVerifyCell(row, 1)}
-                                                                </tr>
-                                                            ];
-                                                        }
                                                         const isExpanded = !!expandedSalesReportRows[row.rowKey];
                                                         const colCount = salesReportView === 'product' ? 11 : 8;
-                                                        const showPartyInNested = salesReportView !== 'party';
-                                                        const showItemInNested = salesReportView !== 'product';
+                                                        const showSalesPersonCol = salesReportView !== 'sales';
+                                                        const groupBySalesPerson = salesReportView === 'mills' || salesReportView === 'product' || salesReportView === 'warehouse';
+                                                        const showPartyCol = salesReportView !== 'party';
+                                                        const showMillCol = salesReportView !== 'mills';
+                                                        const showItemCol = salesReportView !== 'product';
+                                                        const showWarehouseCol = salesReportView !== 'warehouse';
+                                                        const nestedColCount = 8 + (showSalesPersonCol ? 1 : 0) + (showPartyCol ? 1 : 0) + (showMillCol ? 1 : 0) + (showItemCol ? 1 : 0) + (showWarehouseCol ? 1 : 0);
                                                         const out = [
-                                                            <tr key={`${row.dateKey}-${row.name}-${index}`} onClick={() => setExpandedSalesReportRows(prev => ({ ...prev, [row.rowKey]: !prev[row.rowKey] }))} className={`cursor-pointer transition ${verifiedRowCls || (isExpanded ? 'bg-blue-50/80' : 'hover:bg-blue-50')}`}>
+                                                            <tr key={`${row.rowKey}-${index}`} onClick={() => setExpandedSalesReportRows(prev => ({ ...prev, [row.rowKey]: !prev[row.rowKey] }))} className={`cursor-pointer transition ${verifiedRowCls || (isExpanded ? 'bg-blue-50/80' : 'hover:bg-blue-50')}`}>
                                                                 <td className="p-2.5 text-slate-600 font-semibold whitespace-nowrap">{row.dateDisplay}</td>
                                                                 <td className="p-2.5 font-bold text-slate-800">
                                                                     <span className="inline-flex items-center gap-2">
                                                                         <span className="text-[10px] text-blue-600">{isExpanded ? '▼' : '▶'}</span>
                                                                         <span>{row.name}</span>
-                                                                        {row.partyItems.length > 0 && (
-                                                                            <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">{row.partyItems.length}</span>
+                                                                        {row.transactions.length > 0 && (
+                                                                            <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">{row.transactions.length} txns</span>
                                                                         )}
                                                                     </span>
                                                                 </td>
@@ -3274,40 +3303,62 @@ function App() {
                                                         ];
                                                         if (isExpanded) {
                                                             out.push(
-                                                                <tr key={`${row.dateKey}-${row.name}-${index}-details`} className="bg-slate-50/90">
+                                                                <tr key={`${row.rowKey}-${index}-details`} className="bg-slate-50/90">
                                                                     <td colSpan={colCount} className="p-3 md:p-4 border-t border-b border-blue-200">
                                                                         <div className="bg-white rounded-xl border border-blue-100 overflow-x-auto shadow-inner">
+                                                                            <div className="px-3 py-2 bg-blue-50/70 border-b border-blue-100 flex flex-wrap justify-between items-center gap-2 text-[11px] font-black uppercase tracking-wider text-blue-900">
+                                                                                <span>Details Description with Transaction — {row.name} ({row.transactions.length})</span>
+                                                                                {groupBySalesPerson && <span className="text-[10px] text-blue-600 normal-case font-bold">Grouped by Sales Person</span>}
+                                                                            </div>
                                                                             <table className="w-full text-left text-xs">
                                                                                 <thead className="bg-blue-50 text-slate-700 font-black">
                                                                                     <tr>
-                                                                                        {showPartyInNested && <th className="p-2.5 whitespace-nowrap">Party Name</th>}
-                                                                                        {showItemInNested && <th className="p-2.5 whitespace-nowrap">Item</th>}
-                                                                                        <th className="p-2.5 text-right whitespace-nowrap">Qty</th>
-                                                                                        <th className="p-2.5 text-right whitespace-nowrap">Sale Price (₹/unit)</th>
-                                                                                        <th className="p-2.5 text-right whitespace-nowrap">Buy Price (₹/unit)</th>
-                                                                                        <th className="p-2.5 text-right whitespace-nowrap">Revenue (₹)</th>
+                                                                                        {showSalesPersonCol && <th className="p-2 whitespace-nowrap">Sales Person</th>}
+                                                                                        <th className="p-2 whitespace-nowrap">Date</th>
+                                                                                        <th className="p-2 whitespace-nowrap">Inv / Bill No.</th>
+                                                                                        {showPartyCol && <th className="p-2 whitespace-nowrap">Party Name</th>}
+                                                                                        {showMillCol && <th className="p-2 whitespace-nowrap">Mill</th>}
+                                                                                        {showItemCol && <th className="p-2 whitespace-nowrap">Item / Description</th>}
+                                                                                        {showWarehouseCol && <th className="p-2 whitespace-nowrap">Warehouse</th>}
+                                                                                        <th className="p-2 text-right whitespace-nowrap">Qty</th>
+                                                                                        <th className="p-2 text-right whitespace-nowrap">Sale Price (₹/unit)</th>
+                                                                                        <th className="p-2 text-right whitespace-nowrap">Buy Price (₹/unit)</th>
+                                                                                        <th className="p-2 text-right whitespace-nowrap">Revenue (₹)</th>
+                                                                                        <th className="p-2 text-right whitespace-nowrap">COGS (₹)</th>
+                                                                                        <th className="p-2 text-right whitespace-nowrap">GP (₹)</th>
                                                                                     </tr>
                                                                                 </thead>
                                                                                 <tbody className="divide-y divide-slate-100">
-                                                                                    {row.partyItems.length ? row.partyItems.map((item, itemIdx) => {
-                                                                                        const isFirstPartyRow = itemIdx === 0 || row.partyItems[itemIdx - 1].party !== item.party;
-                                                                                        let partyRowSpan = 1;
-                                                                                        if (isFirstPartyRow && showPartyInNested) {
-                                                                                            while (itemIdx + partyRowSpan < row.partyItems.length &&
-                                                                                                row.partyItems[itemIdx + partyRowSpan].party === item.party) partyRowSpan++;
+                                                                                    {row.transactions.length ? row.transactions.map((tx, txIdx) => {
+                                                                                        const isFirstSpRow = groupBySalesPerson && (txIdx === 0 || row.transactions[txIdx - 1].salesPerson !== tx.salesPerson);
+                                                                                        let spRowSpan = 1;
+                                                                                        if (isFirstSpRow) {
+                                                                                            while (txIdx + spRowSpan < row.transactions.length &&
+                                                                                                row.transactions[txIdx + spRowSpan].salesPerson === tx.salesPerson) spRowSpan++;
                                                                                         }
                                                                                         return (
-                                                                                            <tr key={itemIdx} className="hover:bg-blue-50/50">
-                                                                                                {showPartyInNested && isFirstPartyRow && <td rowSpan={partyRowSpan} className="p-2.5 font-semibold text-slate-800">{item.party}</td>}
-                                                                                                {showItemInNested && <td className="p-2.5 text-slate-700">{item.item}</td>}
-                                                                                                <td className="p-2.5 text-right font-bold text-blue-700">{n2(item.qty)}</td>
-                                                                                                <td className="p-2.5 text-right whitespace-nowrap">{item.rate !== null ? `₹${n2(item.rate, true)}` : '-'}</td>
-                                                                                                <td className="p-2.5 text-right whitespace-nowrap">{item.buyPrice !== null ? `₹${n2(item.buyPrice, true)}` : '-'}</td>
-                                                                                                <td className="p-2.5 text-right font-semibold text-slate-800 whitespace-nowrap">₹{n2(item.revenue || 0, true)}</td>
+                                                                                            <tr key={txIdx} className="hover:bg-blue-50/50">
+                                                                                                {showSalesPersonCol && (!groupBySalesPerson || isFirstSpRow) && (
+                                                                                                    <td rowSpan={groupBySalesPerson ? spRowSpan : 1} className={`p-2 whitespace-nowrap ${groupBySalesPerson ? 'font-bold text-slate-900 bg-slate-50/60 align-top border-r border-slate-100' : 'font-semibold text-slate-700'}`}>
+                                                                                                        {tx.salesPerson}
+                                                                                                    </td>
+                                                                                                )}
+                                                                                                <td className="p-2 whitespace-nowrap text-slate-600">{tx.dateDisplay}</td>
+                                                                                                <td className="p-2 whitespace-nowrap font-semibold text-blue-700">{tx.billNo || tx.poNo || '-'}</td>
+                                                                                                {showPartyCol && <td className="p-2 font-semibold text-slate-800">{tx.party}</td>}
+                                                                                                {showMillCol && <td className="p-2 text-slate-600 whitespace-nowrap">{tx.mill}</td>}
+                                                                                                {showItemCol && <td className="p-2 text-slate-700">{tx.item}</td>}
+                                                                                                {showWarehouseCol && <td className="p-2 whitespace-nowrap text-slate-500">{tx.warehouse}</td>}
+                                                                                                <td className="p-2 text-right font-bold text-blue-700">{n2(tx.qty)}</td>
+                                                                                                <td className="p-2 text-right whitespace-nowrap">{tx.rate !== null ? `₹${n2(tx.rate, true)}` : '-'}</td>
+                                                                                                <td className="p-2 text-right whitespace-nowrap">{tx.buyPrice !== null ? `₹${n2(tx.buyPrice, true)}` : '-'}</td>
+                                                                                                <td className="p-2 text-right whitespace-nowrap font-semibold text-slate-800">₹{n2(tx.revenue, true)}</td>
+                                                                                                <td className="p-2 text-right whitespace-nowrap text-slate-600">₹{n2(tx.cogs, true)}</td>
+                                                                                                <td className={`p-2 text-right whitespace-nowrap font-bold ${tx.profit < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>₹{n2(tx.profit, true)}</td>
                                                                                             </tr>
                                                                                         );
                                                                                     }) : (
-                                                                                        <tr><td colSpan={4 + (showPartyInNested ? 1 : 0) + (showItemInNested ? 1 : 0)} className="p-4 text-center text-slate-400 font-bold">No breakdown rows.</td></tr>
+                                                                                        <tr><td colSpan={nestedColCount} className="p-4 text-center text-slate-400 font-bold">No transactions.</td></tr>
                                                                                     )}
                                                                                 </tbody>
                                                                             </table>
@@ -3318,7 +3369,7 @@ function App() {
                                                         }
                                                         return out;
                                                     }) : (
-                                                        <tr><td colSpan={salesReportView === 'po' ? 14 : salesReportView === 'mills' ? 13 : salesReportView === 'product' ? 11 : 8} className="p-12 text-center text-slate-400 font-bold">No data for the selected filters.</td></tr>
+                                                        <tr><td colSpan={salesReportView === 'po' ? 14 : salesReportView === 'product' ? 11 : 8} className="p-12 text-center text-slate-400 font-bold">No data for the selected filters.</td></tr>
                                                     )}
                                                 </tbody>
                                             </table>
