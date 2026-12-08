@@ -1615,12 +1615,15 @@
       loadDataFromSheet();
     }
 
-    function mergeSplitEmployees_(list) {
+    function mergeSplitEmployees_(list, month, year) {
       if (!Array.isArray(list)) return [];
-      const cloned = list.map(e => ({
-        ...e,
-        leaveDetails: Array.isArray(e.leaveDetails) ? [...e.leaveDetails] : []
-      }));
+      const isSept2026 = (month === 9 && year === 2026);
+      const cloned = list
+        .filter(e => isSept2026 || !(e && e.name && String(e.name).toLowerCase().includes("rishabh")))
+        .map(e => ({
+          ...e,
+          leaveDetails: Array.isArray(e.leaveDetails) ? [...e.leaveDetails] : []
+        }));
 
       // Attendance sheet logs Rashmi under "Ms. Rashmi" (salary 0) while Payroll Master uses "Mrs. Rashmi Di"
       const primary = cloned.find(e => (e.name || "").trim().toLowerCase() === "mrs. rashmi di" && (Number(e.salary) || 0) > 0);
@@ -1716,7 +1719,7 @@
                   e.deductionOverride = "";
                 }
               });
-              cachedList = mergeSplitEmployees_(cachedList);
+              cachedList = mergeSplitEmployees_(cachedList, month, year);
             }
             employeeData = cachedList;
             renderAll();
@@ -1749,7 +1752,7 @@
         .then(r => r.json())
         .then(data => {
           if (data.error) throw new Error(data.error);
-          const sheetList = Array.isArray(data) ? mergeSplitEmployees_(data) : [];
+          const sheetList = Array.isArray(data) ? mergeSplitEmployees_(data, month, year) : [];
 
           // Map local cached overrides and statuses as fallback only when sheet lacks values
           const localMap = {};
