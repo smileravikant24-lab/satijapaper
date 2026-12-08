@@ -1615,6 +1615,46 @@
       loadDataFromSheet();
     }
 
+    function mergeSplitEmployees_(list) {
+      if (!Array.isArray(list)) return [];
+      const cloned = list.map(e => ({
+        ...e,
+        leaveDetails: Array.isArray(e.leaveDetails) ? [...e.leaveDetails] : []
+      }));
+
+      // Attendance sheet logs Rashmi under "Ms. Rashmi" (salary 0) while Payroll Master uses "Mrs. Rashmi Di"
+      const primary = cloned.find(e => (e.name || "").trim().toLowerCase() === "mrs. rashmi di" && (Number(e.salary) || 0) > 0);
+      if (!primary) return cloned;
+
+      return cloned.filter(e => {
+        const nm = (e.name || "").trim().toLowerCase();
+        if (nm === "ms. rashmi" && (Number(e.salary) || 0) <= 0) {
+          primary.leaves = (parseFloat(primary.leaves) || 0) + (parseFloat(e.leaves) || 0);
+          primary.leaveCL = (parseFloat(primary.leaveCL) || 0) + (parseFloat(e.leaveCL) || 0);
+          primary.leaveSL = (parseFloat(primary.leaveSL) || 0) + (parseFloat(e.leaveSL) || 0);
+          primary.leaveHalf = (parseFloat(primary.leaveHalf) || 0) + (parseFloat(e.leaveHalf) || 0);
+          if (e.leaveDetails.length > 0) {
+            primary.leaveDetails = primary.leaveDetails.concat(e.leaveDetails);
+          }
+          if ((!primary.deductionOverride && primary.deductionOverride !== 0) &&
+              e.deductionOverride !== undefined && e.deductionOverride !== null && e.deductionOverride !== "") {
+            primary.deductionOverride = e.deductionOverride;
+          }
+          if ((!primary.leaveOverride && primary.leaveOverride !== 0) &&
+              e.leaveOverride !== undefined && e.leaveOverride !== null && e.leaveOverride !== "") {
+            primary.leaveOverride = e.leaveOverride;
+          }
+          const primaryStatus = String(primary.status || "").trim();
+          const dupStatus = String(e.status || "").trim();
+          if ((!primaryStatus || primaryStatus === "Pending Manager Review") && dupStatus && dupStatus !== "Pending Manager Review") {
+            primary.status = dupStatus;
+          }
+          return false;
+        }
+        return true;
+      });
+    }
+
     function loadDataFromSheet() {
       const { month, year } = getSelectedMonthYear();
       const monthNames = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -1675,10 +1715,8 @@
                   e.bypass = "";
                   e.deductionOverride = "";
                 }
-                if (month === 10 && e.status === "Approved by MD ✓") {
-                  e.status = "Pending Manager Review";
-                }
               });
+              cachedList = mergeSplitEmployees_(cachedList);
             }
             employeeData = cachedList;
             renderAll();
@@ -1711,9 +1749,9 @@
         .then(r => r.json())
         .then(data => {
           if (data.error) throw new Error(data.error);
-          const sheetList = Array.isArray(data) ? data : [];
+          const sheetList = Array.isArray(data) ? mergeSplitEmployees_(data) : [];
 
-          // Map local cached overrides and statuses
+          // Map local cached overrides and statuses as fallback only when sheet lacks values
           const localMap = {};
           if (cachedList) {
             cachedList.forEach(e => {
@@ -1735,34 +1773,38 @@
               if (SEPTEMBER_2026_SALARIES[key] !== undefined) {
                 salary = SEPTEMBER_2026_SALARIES[key];
               }
-              leaveOverride = (loc && loc.leaveOverride !== undefined && loc.leaveOverride !== "")
-                ? loc.leaveOverride
-                : ((emp.leaveOverride !== undefined && emp.leaveOverride !== "") ? emp.leaveOverride : "");
-              deductionOverride = (loc && loc.deductionOverride !== undefined && loc.deductionOverride !== "")
-                ? loc.deductionOverride
-                : ((emp.deductionOverride !== undefined && emp.deductionOverride !== "") ? emp.deductionOverride : "");
+              leaveOverride = (emp.leaveOverride !== undefined && emp.leaveOverride !== "")
+                ? emp.leaveOverride
+                : ((loc && loc.leaveOverride !== undefined && loc.leaveOverride !== "") ? loc.leaveOverride : "");
+              deductionOverride = (emp.deductionOverride !== undefined && emp.deductionOverride !== "")
+                ? emp.deductionOverride
+                : ((loc && loc.deductionOverride !== undefined && loc.deductionOverride !== "") ? loc.deductionOverride : "");
               status = "Approved by MD ✓";
             } else {
-              // October / current month uses revised master salary
-              if (loc && loc.deductionOverride !== undefined && loc.deductionOverride !== "") {
-                if (!(key.includes("rich") && (loc.deductionOverride === 1530 || loc.deductionOverride === "1530"))) {
-                  deductionOverride = loc.deductionOverride;
-                }
+              // Google Sheet is the shared multi-device source of truth
+              leaveOverride = (emp.leaveOverride !== undefined && emp.leaveOverride !== null && emp.leaveOverride !== "")
+                ? emp.leaveOverride
+                : "";
+              deductionOverride = (emp.deductionOverride !== undefined && emp.deductionOverride !== null && emp.deductionOverride !== "")
+                ? emp.deductionOverride
+                : "";
+              if (key.includes("rich") && (deductionOverride === 1530 || deductionOverride === "1530")) {
+                deductionOverride = "";
               }
-              status = (loc && loc.status && loc.status !== "Approved by MD ✓") ? loc.status : "Pending Manager Review";
+              const sheetStatus = (emp.status !== undefined && emp.status !== null) ? String(emp.status).trim() : "";
+              status = sheetStatus || "Pending Manager Review";
             }
 
             return {
               ...emp,
               salary,
-              leaveOverride: "",
+              leaveOverride,
               deductionOverride,
               status
             };
           });
 
           localStorage.setItem(storageKey, JSON.stringify(employeeData));
-          syncPayrollState(true);
 
           const totalLeaves = employeeData.reduce((s, e) => s + (parseFloat(e.leaves) || 0), 0);
           const empWithLeaves = employeeData.filter(e => (parseFloat(e.leaves) || 0) > 0).length;
@@ -2307,13 +2349,28 @@
 
     function postToBackend(payload) {
       fetch(SCRIPT_URL, {
-        method: "POST", mode: "no-cors",
+        method: "POST", mode: "cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(payload)
-      }).catch(e => {
-        console.error("Sync error:", e);
-        showToast("Google Sheet save failed. Please try again.", "error");
-      });
+      })
+        .then(async res => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const text = await res.text();
+          if (!text) return;
+          try {
+            const json = JSON.parse(text);
+            if (json && (json.success === false || json.error)) {
+              throw new Error(json.error || "Google Sheet rejected save.");
+            }
+          } catch (parseErr) {
+            if (parseErr instanceof SyntaxError) return;
+            throw parseErr;
+          }
+        })
+        .catch(e => {
+          console.error("Sync error:", e);
+          showToast(`Google Sheet save failed: ${e.message || "Please try again."}`, "error");
+        });
     }
 
     function exportExcel() {
@@ -2641,9 +2698,7 @@
           amount: (match && !isNaN(parseFloat(match.amount))) ? parseFloat(match.amount) : base.amount,
           status: month === 9
             ? "Approved by MD (Pranav Boss) ✓"
-            : (month === 10
-                ? ((match && match.status && !match.status.includes("Verified by Accountant") && !match.status.includes("Approved by MD")) ? match.status : "Pending Manager Review (Mukesh ji)")
-                : (match && match.status ? match.status : base.status))
+            : ((match && match.status) ? match.status : base.status)
         };
       });
 
@@ -2789,15 +2844,6 @@
       updateQuarterlyNotice(month);
 
       const storageKey = `satija_fixed_expenses_${year}_${month}`;
-
-      // Reset stale October cache if it had old test statuses (e.g. premature Verified by Accountant)
-      if (month === 10) {
-        const testCache = localStorage.getItem(storageKey);
-        if (testCache && testCache.includes("Verified by Accountant")) {
-          localStorage.removeItem(storageKey);
-        }
-      }
-
       const cached = localStorage.getItem(storageKey);
 
       if (cached) {
