@@ -240,16 +240,19 @@ a{color:var(--brand-deep)}
 .modal-backdrop.open{display:flex}
 .modal{
   background:var(--card);border:1px solid var(--rule);border-radius:4px;
-  max-width:480px;width:100%;padding:22px 24px;box-shadow:0 12px 32px rgba(0,0,0,.18)
+  max-width:490px;width:100%;padding:22px 24px;box-shadow:0 12px 32px rgba(0,0,0,.18);
+  max-height:92vh;overflow-y:auto
 }
 .modal h3{font-size:17px;margin-bottom:4px}
 .modal .m-sub{font-size:12.5px;color:var(--ink2);margin-bottom:14px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .field{margin-bottom:11px}
 .field label{display:block;font-size:12.5px;font-weight:500;color:var(--ink2);margin-bottom:4px}
 .field input,.field select,.field textarea{
   width:100%;background:var(--paper);border:1px solid var(--rule);border-radius:3px;padding:8px 10px;font-size:14px
 }
-.field textarea{min-height:68px;resize:vertical}
+.field textarea{min-height:66px;resize:vertical}
+.hint{font-size:11.5px;color:var(--brand-deep);margin-top:4px;font-weight:500}
 .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .m-btn{padding:8px 14px;border-radius:3px;border:1px solid var(--rule);background:var(--paper);cursor:pointer;font-size:13.5px}
 .m-btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:500}
@@ -317,36 +320,45 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
 
 <main id="app"></main>
 
-<!-- Modal 1: Update Stage / Payment / Remark -->
+<!-- Modal 1: Update Stage / Payment / Lead Time / Remark -->
 <div class="modal-backdrop" id="updModal" aria-hidden="true">
   <div class="modal">
     <h3 id="updTitle">Update payment / follow-up</h3>
     <div class="m-sub" id="updSub"></div>
-    <div class="field">
-      <label for="updStage">Stage</label>
-      <select id="updStage"></select>
+    <div class="row2">
+      <div class="field">
+        <label for="updStage">Stage</label>
+        <select id="updStage"></select>
+      </div>
+      <div class="field">
+        <label for="updStatus">Status / Payment</label>
+        <select id="updStatus">
+          <option value="">— Keep unchanged —</option>
+          <option value="Full Payment">Full Payment</option>
+          <option value="Half Payment">Half Payment</option>
+          <option value="DONE">DONE</option>
+          <option value="NOT DONE">NOT DONE</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="updAmt">Amount Received (₹)</label>
+        <input type="number" id="updAmt" min="0" step="any" placeholder="e.g. 152515">
+      </div>
+      <div class="field">
+        <label for="updAmtDate">Payment Date</label>
+        <input type="date" id="updAmtDate">
+      </div>
     </div>
     <div class="field">
-      <label for="updStatus">Status / Payment Status</label>
-      <select id="updStatus">
-        <option value="">— Keep unchanged —</option>
-        <option value="Full Payment">Full Payment</option>
-        <option value="Half Payment">Half Payment</option>
-        <option value="DONE">DONE</option>
-        <option value="NOT DONE">NOT DONE</option>
-      </select>
-    </div>
-    <div class="field">
-      <label for="updAmt">Amount Received (₹, optional)</label>
-      <input type="number" id="updAmt" min="0" step="any" placeholder="e.g. 50000">
-    </div>
-    <div class="field">
-      <label for="updAmtDate">Payment Date (optional)</label>
-      <input type="date" id="updAmtDate">
+      <label for="updLeadDays">Next Follow-up Lead Time (Days, optional)</label>
+      <input type="number" id="updLeadDays" min="0" max="180" step="1" placeholder="e.g. 6 (baaki payment ke liye din)">
+      <div class="hint" id="leadHint"></div>
     </div>
     <div class="field">
       <label for="updRemark">Remark / Follow-up Note</label>
-      <textarea id="updRemark" placeholder="e.g. 50000 AA GAYE HAI, BAKI KAL DENGE"></textarea>
+      <textarea id="updRemark" placeholder="e.g. Half payment aa gayi hai, baaki 6 din baad denge"></textarea>
     </div>
     <div id="updErr" class="err" style="display:none;margin:8px 0 0"></div>
     <div class="modal-actions">
@@ -398,7 +410,6 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
 </div>
 
 <script>
-
 const API_URL = "https://script.google.com/macros/s/AKfycbzaPHcTfCuF1lCnNENfRMRUlOaAMwI9sMFai5qMrN9SlIrbxPskbZ5JmNgjHwRgA58-WQ/exec";
 const AUTO_REFRESH_SEC = 60;
 
@@ -616,7 +627,7 @@ function recall()       { try { return sessionStorage.getItem(STORE) || ''; } ca
 function forget()       { try { sessionStorage.removeItem(STORE); localStorage.removeItem(STORE); } catch (e) {} }
 
 function start() {
-  if (!API_URL || API_URL === 'YOUR_NEW_APPS_SCRIPT_EXEC_URL') return renderNoUrl();
+  if (!API_URL) return renderNoUrl();
   if (!window.crypto || !crypto.subtle)
     return renderGate('This page needs to run over https. Open the hosted link, not the file on disk.');
   PASS = recall();
@@ -851,6 +862,7 @@ function entry(r) {
     keys: r.mergedKeys || [r.key],
     party: r.party,
     invoice: r.invoice,
+    outstanding: outs,
     stage: r.stage || (STAGE_OPTIONS[r.src] && STAGE_OPTIONS[r.src][0].id) || ''
   }));
 
@@ -875,29 +887,57 @@ function entry(r) {
 }
 
 function footerHtml() {
-  const skipped = Object.keys(DATA.skipped || {});
   return `<footer><div class="wrap">
     <p><button id="signout">Sign out now</button></p>
   </div></footer>`;
 }
 
 /* ---------------- modals & post write ---------------- */
-const updModal = document.getElementById('updModal');
-const manModal = document.getElementById('manModal');
+const updModal    = document.getElementById('updModal');
+const manModal    = document.getElementById('manModal');
+const updStatus   = document.getElementById('updStatus');
+const updAmt      = document.getElementById('updAmt');
+const updLeadDays = document.getElementById('updLeadDays');
+const leadHint    = document.getElementById('leadHint');
+
+function updateLeadHint() {
+  const days = parseInt(updLeadDays.value, 10);
+  if (days > 0) {
+    const dt = new Date(Date.now() + days * 864e5);
+    const fmtDt = dt.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    leadHint.textContent = `Next follow-up will be scheduled for ${fmtDt} (+${days} days)`;
+  } else {
+    leadHint.textContent = '';
+  }
+}
+
+updLeadDays.oninput = updateLeadHint;
+updStatus.onchange = () => {
+  if (!activeRow) return;
+  if (updStatus.value === 'Full Payment' && !updAmt.value && activeRow.outstanding > 0) {
+    updAmt.value = Math.round(activeRow.outstanding);
+    updLeadDays.value = '';
+  } else if (updStatus.value === 'Half Payment' && !updAmt.value && activeRow.outstanding > 0) {
+    updAmt.value = Math.round(activeRow.outstanding / 2);
+  }
+  updateLeadHint();
+};
 
 function openUpdModal(info) {
   activeRow = info;
   document.getElementById('updTitle').textContent = info.party;
   document.getElementById('updSub').textContent =
-    `${info.src} · ${(info.keys || [info.key]).join(', ')}${info.invoice ? ' · Inv ' + info.invoice : ''}`;
+    `${info.src} · ${(info.keys || [info.key]).join(', ')}${info.invoice ? ' · Inv ' + info.invoice : ''} · Due ${inr(info.outstanding)}`;
 
   const sel = document.getElementById('updStage');
   const opts = STAGE_OPTIONS[info.src] || [];
   sel.innerHTML = opts.map(o => `<option value="${esc(o.id)}"${o.id === info.stage ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
 
-  document.getElementById('updStatus').value = '';
-  document.getElementById('updAmt').value = '';
+  updStatus.value = '';
+  updAmt.value = '';
   document.getElementById('updAmtDate').value = new Date().toISOString().slice(0, 10);
+  updLeadDays.value = '';
+  leadHint.textContent = '';
   document.getElementById('updRemark').value = '';
   document.getElementById('updErr').style.display = 'none';
   updModal.classList.add('open');
@@ -908,8 +948,9 @@ function closeUpdModal() { updModal.classList.remove('open'); activeRow = null; 
 document.getElementById('updCancel').onclick = closeUpdModal;
 document.getElementById('updSave').onclick = async () => {
   if (!activeRow) return;
-  const errEl = document.getElementById('updErr');
   const saveBtn = document.getElementById('updSave');
+  if (saveBtn.disabled) return;
+  const errEl = document.getElementById('updErr');
   errEl.style.display = 'none';
   saveBtn.disabled = true;
   saveBtn.textContent = 'Saving…';
@@ -923,9 +964,10 @@ document.getElementById('updSave').onclick = async () => {
       key: activeRow.key,
       keys: activeRow.keys || [activeRow.key],
       stage: document.getElementById('updStage').value,
-      status: document.getElementById('updStatus').value,
-      amt: document.getElementById('updAmt').value,
+      status: updStatus.value,
+      amt: updAmt.value,
       amtDate: document.getElementById('updAmtDate').value,
+      leadDays: updLeadDays.value,
       remark: document.getElementById('updRemark').value.trim()
     };
 
@@ -962,8 +1004,9 @@ document.getElementById('btnNewManual').onclick = () => {
 
 document.getElementById('manCancel').onclick = () => manModal.classList.remove('open');
 document.getElementById('manSave').onclick = async () => {
-  const errEl = document.getElementById('manErr');
   const saveBtn = document.getElementById('manSave');
+  if (saveBtn.disabled) return;
+  const errEl = document.getElementById('manErr');
   errEl.style.display = 'none';
 
   const party = document.getElementById('manParty').value.trim();
@@ -1094,7 +1137,7 @@ function renderGate(msg) {
 function renderNoUrl() {
   app.innerHTML = `<div class="gate">
     <h2>This copy is not set up yet</h2>
-    <p>Open <code>index.html</code>, find <code>const API_URL = "YOUR_NEW_APPS_SCRIPT_EXEC_URL"</code> near the top of the script,
+    <p>Open <code>index.html</code>, find <code>const API_URL</code> near the top of the script,
        and paste the Apps Script web app URL that ends in <code>/exec</code>.</p>
   </div>`;
 }
