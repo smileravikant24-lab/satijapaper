@@ -877,11 +877,6 @@ function entry(r) {
 function footerHtml() {
   const skipped = Object.keys(DATA.skipped || {});
   return `<footer><div class="wrap">
-    <p>Built directly from the FMS, Split and Manually tabs (without Looker Studio or Google Forms).
-    Same-invoice duplicate PI entries are merged and counted once.</p>
-    ${DATA.cancelled ? `<p>${DATA.cancelled} bill${DATA.cancelled > 1 ? 's are' : ' is'} left out because a remark says the order was cancelled.</p>` : ''}
-    ${skipped.length ? `<p>Could not read: ${esc(skipped.join(', '))}.</p>` : ''}
-    <p>Build 17 · Live 60s sync + Direct Sheet Write</p>
     <p><button id="signout">Sign out now</button></p>
   </div></footer>`;
 }
