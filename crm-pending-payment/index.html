@@ -7,41 +7,35 @@
 <meta name="referrer" content="no-referrer">
 <title>Pending payments · Satija Paper</title>
 
-<!-- ── AUTH VERIFICATION GATE (Blocks Direct / Unauthorized Access) ── -->
+<!-- ── AUTH VERIFICATION GATE ── -->
 <script>
 (function() {
-  // Local development bypass
   if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
     return;
   }
 
-  const TICKET_MAX_AGE_MS = 60 * 1000; // 60 seconds handoff window
+  const TICKET_MAX_AGE_MS = 60 * 1000;
   const DASHBOARD_URL = "https://satijapaper.com/dashboard/";
 
-  // 1. If this tab was already verified in this session, allow it
   if (sessionStorage.getItem('sp_crm_pending_authorized') === 'true' || sessionStorage.getItem('sp_wms_authorized') === 'true') {
     return;
   }
 
   let authorized = false;
 
-  // 2. Check localStorage handoff ticket (set when clicking from Dashboard)
   try {
     const rawTicket = localStorage.getItem('sp_crm_pending_access_ticket') || localStorage.getItem('sp_wms_access_ticket');
     if (rawTicket) {
       const ticket = JSON.parse(rawTicket);
       if (ticket && ticket.t && (Date.now() - ticket.t < TICKET_MAX_AGE_MS)) {
         authorized = true;
-        if (ticket.u) {
-          sessionStorage.setItem('sp_crm_pending_user_email', ticket.u);
-        }
+        if (ticket.u) sessionStorage.setItem('sp_crm_pending_user_email', ticket.u);
         localStorage.removeItem('sp_crm_pending_access_ticket');
         localStorage.removeItem('sp_wms_access_ticket');
       }
     }
   } catch(e) {}
 
-  // 3. Fallback: Check auth_ticket in URL query params
   if (!authorized) {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -52,15 +46,12 @@
         const ticketUser = parts[1] || '';
         if (ticketTime && (Date.now() - ticketTime < TICKET_MAX_AGE_MS)) {
           authorized = true;
-          if (ticketUser) {
-            sessionStorage.setItem('sp_crm_pending_user_email', ticketUser);
-          }
+          if (ticketUser) sessionStorage.setItem('sp_crm_pending_user_email', ticketUser);
         }
       }
     } catch(e) {}
   }
 
-  // 4. Decision: If authorized, grant session and remove only auth_ticket
   if (authorized) {
     sessionStorage.setItem('sp_crm_pending_authorized', 'true');
     if (window.history && window.history.replaceState) {
@@ -71,7 +62,6 @@
       window.history.replaceState(null, document.title, cleanUrl);
     }
   } else {
-    // NOT AUTHORIZED! Prevent UI rendering and kick to Dashboard login immediately
     document.documentElement.style.display = 'none';
     window.location.replace(DASHBOARD_URL);
   }
@@ -122,26 +112,26 @@ body{
   font-variant-numeric:tabular-nums;
 }
 h1,h2,h3{font-family:Archivo,"IBM Plex Sans",system-ui,sans-serif;font-weight:600;margin:0;letter-spacing:-.01em}
-button,select,input{font:inherit;color:inherit}
+button,select,input,textarea{font:inherit;color:inherit}
 a{color:var(--brand-deep)}
 .wrap{max-width:var(--w);margin:0 auto;padding:0 20px}
 
-/* ---------- masthead ---------- */
 .masthead{background:var(--brand-deep);color:#eef3ef;border-bottom:3px solid var(--brand)}
 .masthead .wrap{display:flex;align-items:center;gap:16px;min-height:66px;flex-wrap:wrap}
 .logo{height:36px;width:auto;background:#fff;border-radius:3px;padding:3px 6px}
 .mast-title{font-family:Archivo;font-weight:600;font-size:17px;line-height:1.2}
 .mast-sub{font-size:12.5px;color:#a9c4b4}
-.mast-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.mast-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.auto-pill{font-size:12px;color:#cbe0d3;background:rgba(255,255,255,.08);padding:6px 10px;border-radius:4px;display:inline-flex;align-items:center;gap:6px}
 .btn{
   background:transparent;border:1px solid #4a7a60;color:#eef3ef;border-radius:4px;
   padding:7px 13px;font-size:13.5px;cursor:pointer;transition:background .12s
 }
 .btn:hover{background:#17703f}
+.btn:disabled{opacity:.6;cursor:not-allowed}
 .btn:focus-visible{outline:2px solid #9fd6b4;outline-offset:2px}
 .btn-solid{background:var(--brand);border-color:var(--brand)}
 
-/* ---------- headline figure ---------- */
 .hero{padding:30px 0 24px;border-bottom:1px solid var(--rule)}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px;align-items:end}
 .hero-label{font-size:13.5px;color:var(--ink2);margin-bottom:2px}
@@ -160,16 +150,6 @@ a{color:var(--brand-deep)}
 .splitkey b{font-weight:600}
 .splitkey span.mut{color:var(--ink2)}
 
-/* ---------- week strip ---------- */
-.week{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--rule);background:var(--card);padding:0}
-.week div{flex:1 1 150px;padding:8px 18px;border-right:1px solid var(--rule);
-  display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.week div:last-child{border-right:0}
-.week .k{font-size:12px;color:var(--ink2);line-height:1.35}
-.week .v{font-family:Archivo;font-weight:600;font-size:16.5px;white-space:nowrap}
-.v.warn{color:var(--red)}
-
-/* ---------- controls ---------- */
 .controls{
   position:sticky;top:0;z-index:20;background:var(--paper);
   border-bottom:1px solid var(--rule);
@@ -185,7 +165,6 @@ a{color:var(--brand-deep)}
 .ghost:hover{border-color:var(--ink3)}
 .ghost[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
 
-/* ---------- ledger entries ---------- */
 .ledger{display:grid;gap:10px;padding:18px 0 40px}
 .group-head{
   display:flex;justify-content:space-between;align-items:baseline;gap:14px;
@@ -235,6 +214,11 @@ a{color:var(--brand-deep)}
 .state .pill.done{background:var(--brand-tint);color:var(--brand-deep)}
 .state .pill.warm{background:var(--amber-tint);color:var(--amber)}
 .state .step{font-size:12.5px;color:var(--ink2);margin-top:5px;line-height:1.5}
+.upd-btn{
+  margin-top:8px;background:var(--paper);border:1px solid var(--rule);color:var(--ink);
+  border-radius:3px;padding:5px 10px;font-size:12.5px;font-weight:500;cursor:pointer
+}
+.upd-btn:hover{border-color:var(--brand);color:var(--brand-deep)}
 
 .trail{grid-column:1/-1;border-top:1px dashed var(--rule);padding-top:11px;display:grid;gap:7px}
 .note{display:grid;grid-template-columns:78px minmax(0,1fr);gap:12px;font-size:13.5px;align-items:baseline}
@@ -247,6 +231,29 @@ a{color:var(--brand-deep)}
 .note mark.m-soon{background:#eae7f2;color:#40337a}
 .note mark.m-none{background:#fbeecb;color:#6f4405}
 .trail .none{font-size:13px;color:var(--ink3);font-style:italic}
+
+/* ---------- modal ---------- */
+.modal-backdrop{
+  position:fixed;inset:0;background:rgba(18,33,27,.55);z-index:50;
+  display:none;align-items:center;justify-content:center;padding:16px
+}
+.modal-backdrop.open{display:flex}
+.modal{
+  background:var(--card);border:1px solid var(--rule);border-radius:4px;
+  max-width:480px;width:100%;padding:22px 24px;box-shadow:0 12px 32px rgba(0,0,0,.18)
+}
+.modal h3{font-size:17px;margin-bottom:4px}
+.modal .m-sub{font-size:12.5px;color:var(--ink2);margin-bottom:14px}
+.field{margin-bottom:11px}
+.field label{display:block;font-size:12.5px;font-weight:500;color:var(--ink2);margin-bottom:4px}
+.field input,.field select,.field textarea{
+  width:100%;background:var(--paper);border:1px solid var(--rule);border-radius:3px;padding:8px 10px;font-size:14px
+}
+.field textarea{min-height:68px;resize:vertical}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.m-btn{padding:8px 14px;border-radius:3px;border:1px solid var(--rule);background:var(--paper);cursor:pointer;font-size:13.5px}
+.m-btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:500}
+.m-btn:disabled{opacity:.6;cursor:not-allowed}
 
 /* ---------- gate / states ---------- */
 .state-msg{padding:60px 0;text-align:center;color:var(--ink2)}
@@ -267,7 +274,6 @@ footer{border-top:1px solid var(--rule);padding:20px 0 34px;font-size:12.5px;col
 footer p{margin:0 0 5px;max-width:78ch}
 footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-decoration:underline;cursor:pointer;font-size:12.5px}
 
-/* ---------- responsive ---------- */
 @media (max-width:900px){
   .hero-grid{grid-template-columns:1fr;gap:22px}
   .entry{grid-template-columns:1fr;gap:10px}
@@ -275,15 +281,14 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
-/* ---------- print: the weekly sheet for the owner ---------- */
 @media print{
   @page{size:A4;margin:12mm}
   body{background:#fff;font-size:10.5pt}
   .masthead{background:#fff;color:var(--ink);border-bottom:2px solid var(--brand)}
   .mast-sub{color:var(--ink2)}
-  .mast-actions,.controls,footer button{display:none!important}
-  .entry,.group-head,.week{break-inside:avoid;page-break-inside:avoid}
-  .week,.entry{border-color:#ccc}
+  .mast-actions,.controls,.upd-btn,.modal-backdrop,footer button{display:none!important}
+  .entry,.group-head{break-inside:avoid;page-break-inside:avoid}
+  .entry{border-color:#ccc}
   footer{border-color:#ccc}
 }
 </style>
@@ -298,9 +303,13 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
       <div class="mast-sub" id="stamp">Locked</div>
     </div>
     <div class="mast-actions" id="actions" hidden>
+      <button class="btn" id="btnNewManual">+ Manual entry</button>
+      <label class="auto-pill" title="Auto-sync every 60 seconds">
+        <input type="checkbox" id="chkAuto" checked> Auto (<span id="cd">60</span>s)
+      </label>
       <button class="btn" id="btnCsv">Download CSV</button>
       <button class="btn" id="btnPrint">Print report</button>
-      <button class="btn btn-solid" id="btnRefresh">Refresh</button>
+      <button class="btn btn-solid" id="btnRefresh" title="Force immediate refresh from sheet">Refresh now</button>
       <button class="btn" id="btnSignout" title="Forget the passcode on this device">Sign out</button>
     </div>
   </div>
@@ -308,22 +317,131 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
 
 <main id="app"></main>
 
+<!-- Modal 1: Update Stage / Payment / Remark -->
+<div class="modal-backdrop" id="updModal" aria-hidden="true">
+  <div class="modal">
+    <h3 id="updTitle">Update payment / follow-up</h3>
+    <div class="m-sub" id="updSub"></div>
+    <div class="field">
+      <label for="updStage">Stage</label>
+      <select id="updStage"></select>
+    </div>
+    <div class="field">
+      <label for="updStatus">Status / Payment Status</label>
+      <select id="updStatus">
+        <option value="">— Keep unchanged —</option>
+        <option value="Full Payment">Full Payment</option>
+        <option value="Half Payment">Half Payment</option>
+        <option value="DONE">DONE</option>
+        <option value="NOT DONE">NOT DONE</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="updAmt">Amount Received (₹, optional)</label>
+      <input type="number" id="updAmt" min="0" step="any" placeholder="e.g. 50000">
+    </div>
+    <div class="field">
+      <label for="updAmtDate">Payment Date (optional)</label>
+      <input type="date" id="updAmtDate">
+    </div>
+    <div class="field">
+      <label for="updRemark">Remark / Follow-up Note</label>
+      <textarea id="updRemark" placeholder="e.g. 50000 AA GAYE HAI, BAKI KAL DENGE"></textarea>
+    </div>
+    <div id="updErr" class="err" style="display:none;margin:8px 0 0"></div>
+    <div class="modal-actions">
+      <button type="button" class="m-btn" id="updCancel">Cancel</button>
+      <button type="button" class="m-btn primary" id="updSave">Save to sheet</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 2: Add New Manual Entry -->
+<div class="modal-backdrop" id="manModal" aria-hidden="true">
+  <div class="modal">
+    <h3>New manual payment entry</h3>
+    <div class="m-sub">Adds a new CRM row directly into the Manually tab</div>
+    <div class="field">
+      <label for="manParty">Party Name *</label>
+      <input type="text" id="manParty" required placeholder="e.g. Shiv Paper Mart">
+    </div>
+    <div class="field">
+      <label for="manAmount">Amount (₹) *</label>
+      <input type="number" id="manAmount" min="1" step="any" required placeholder="e.g. 150000">
+    </div>
+    <div class="field">
+      <label for="manDue">Due Date</label>
+      <input type="date" id="manDue">
+    </div>
+    <div class="field">
+      <label for="manPhone">Phone Number</label>
+      <input type="text" id="manPhone" placeholder="e.g. 9810000000">
+    </div>
+    <div class="field">
+      <label for="manPlace">Address / Area</label>
+      <input type="text" id="manPlace" placeholder="e.g. Chawri Bazar">
+    </div>
+    <div class="field">
+      <label for="manPerson">Sales Person / Owner</label>
+      <input type="text" id="manPerson" placeholder="e.g. Mr. Mukesh Shukla">
+    </div>
+    <div class="field">
+      <label for="manReason">Reason / Note</label>
+      <input type="text" id="manReason" placeholder="e.g. Advance / Balance follow-up">
+    </div>
+    <div id="manErr" class="err" style="display:none;margin:8px 0 0"></div>
+    <div class="modal-actions">
+      <button type="button" class="m-btn" id="manCancel">Cancel</button>
+      <button type="button" class="m-btn primary" id="manSave">Add entry</button>
+    </div>
+  </div>
+</div>
+
 <script>
-/* ================================================================
-   SETUP — fill this in once and the dashboard never asks again.
-   Paste the Apps Script Web App URL that ends with /exec.
-   ================================================================ */
-const API_URL = "https://script.google.com/macros/s/AKfycbwChxAgcq4_27Yob_kqaPARm-0XSFillNr7mIs3GhZ_fnCuXBsLxtF9eZSnyIWRrqt_/exec";
 
-/* The passcode is NOT stored in this file. It is typed once per browser
-   and kept locally, then turned into a daily token before every request. */
+const API_URL = "https://script.google.com/macros/s/AKfycbzaPHcTfCuF1lCnNENfRMRUlOaAMwI9sMFai5qMrN9SlIrbxPskbZ5JmNgjHwRgA58-WQ/exec";
+const AUTO_REFRESH_SEC = 60;
 
-const app     = document.getElementById('app');
-const stamp   = document.getElementById('stamp');
-const actions = document.getElementById('actions');
-const STORE   = 'satija_pp_key';
+const STAGE_OPTIONS = {
+  FMS: [
+    {id:'CR1', label:'CR1 · Follow-up for payment'},
+    {id:'CR2', label:'CR2 · Next follow-up'},
+    {id:'CR3', label:'CR3 · Part / full payment record'},
+    {id:'CR4', label:'CR4 · 1st half follow-up'},
+    {id:'CR5', label:'CR5 · 2nd half follow-up'},
+    {id:'CR6', label:'CR6 · Extra follow-up'},
+    {id:'CR7', label:'CR7 · Extra follow-up'}
+  ],
+  Split: [
+    {id:'CM1', label:'CM1 · Follow-up for payment'},
+    {id:'CM2', label:'CM2 · Next follow-up'},
+    {id:'CM3', label:'CM3 · Part / full payment record'},
+    {id:'CM4', label:'CM4 · 1st half follow-up'},
+    {id:'CM5', label:'CM5 · 2nd half follow-up'},
+    {id:'CR6', label:'CR6 · Extra follow-up'},
+    {id:'CM7', label:'CM7 · Extra follow-up'}
+  ],
+  Manually: [
+    {id:'CRM1', label:'CRM1 · Follow-up for payment'},
+    {id:'CRM2', label:'CRM2 · Next follow-up'},
+    {id:'CRM3', label:'CRM3 · Part / full payment record'},
+    {id:'CRM4', label:'CRM4 · 1st half follow-up'},
+    {id:'CRM5', label:'CRM5 · 2nd half follow-up'},
+    {id:'CR6',  label:'CR6 · Extra follow-up'},
+    {id:'CR7',  label:'CR7 · Extra follow-up'}
+  ]
+};
 
-let DATA = null, PASS = '';
+const app        = document.getElementById('app');
+const stamp      = document.getElementById('stamp');
+const actions    = document.getElementById('actions');
+const btnRefresh = document.getElementById('btnRefresh');
+const chkAuto    = document.getElementById('chkAuto');
+const cdEl       = document.getElementById('cd');
+const STORE      = 'satija_pp_key';
+
+let DATA = null, PASS = '', loading = false, secsLeft = AUTO_REFRESH_SEC;
+let activeRow = null;
 const state = { q:'', src:'', person:'', bucket:'', sort:'out', group:false, useRemarks:true, week:'', tw:'' };
 
 const BUCKETS = [
@@ -335,7 +453,6 @@ const BUCKETS = [
   {id:'d60p',   label:'Over 60 days',  test:d => d !== null && d > 60}
 ];
 
-/* ---------------- formatting ---------------- */
 const inr     = n => '₹' + Math.round(n || 0).toLocaleString('en-IN');
 const compact = n => {
   n = n || 0;
@@ -348,9 +465,6 @@ const esc = s => String(s == null ? '' : s)
 const bucketOf = d => (BUCKETS.find(b => b.test(d)) || {}).id || 'unknown';
 const sum = (arr, f) => arr.reduce((t, x) => t + (f(x) || 0), 0);
 
-/* Pooja often writes the figure inside the remark — "7 LAK AAYE HAI",
-   "223020 RED", "60160 ITNI BAKI HAI". The number alone does not say whether
-   the money came in or is still owed, so the words around it decide. */
 const MONEY_SRC =
   '(₹\\s?[\\d,]+(?:\\.\\d+)?' +
   '|\\b\\d+(?:\\.\\d+)?\\s*(?:LAKHS|LAKH|LAKS|LAK|LACS|LAC|CRORES|CRORE|CR|THOUSAND|HAZAR|HAJAR|HZR|K)\\b' +
@@ -360,14 +474,10 @@ const UNITS = { LAKH:1e5, LAKHS:1e5, LAK:1e5, LAKS:1e5, LAC:1e5, LACS:1e5,
                 CR:1e7, CRORE:1e7, CRORES:1e7,
                 THOUSAND:1e3, HAZAR:1e3, HAJAR:1e3, HZR:1e3, K:1e3 };
 
-/* money already in hand */
-const CAME_IN = /(AA\s?GAY|AA\s?GY|AAYE|AAYA|AAYI|MIL\s?GAY|MILE|KIYE|KAR\s?DIY|KARWA\s?DIY|DE\s?DIY|DIYE|CLEAR|RECEIV|CREDIT|TRANSFER|BHEJ\s?DIY|PAID)/i;
-/* money still owed */
+const CAME_IN   = /(AA\s?GAY|AA\s?GY|AAYE|AAYA|AAYI|MIL\s?GAY|MILE|KIYE|KAR\s?DIY|KARWA\s?DIY|DE\s?DIY|DIYE|CLEAR|RECEIV|CREDIT|TRANSFER|BHEJ\s?DIY|PAID)/i;
 const STILL_DUE = /(BAKI|BACHA|\bRED\b|PENDING|MAGN|MANGN|LENI|LENA|DENA|CHAHIYE|\bDUE\b|KARWANA|KARNA|REH\s?GAY)/i;
-/* a promise, not a receipt — "AAYE GE", "KAR DENGE", "HO JAYEGA" */
-const PROMISED = /(AAYE\s?GE|AAYEN\s?GE|AAEN?GE|AA\s?JAY|AA\s?JAEG|KAR\s?DEN?GE|KARWA\s?DEN?GE|DE\s?DEN?GE|BHEJ\s?DEN?GE|HO\s?JAY|KARWATE|KARTE\s?HAI|DEN?GE)/i;
-/* dates written inside remarks — "30-08 2026", "21/08/2026" — are never amounts */
-const DATE_SRC = '\\b\\d{1,2}\\s?[-/.]\\s?\\d{1,2}(?:\\s?[-/.]\\s?\\d{2,4})?\\b|\\b(?:19[5-9]\\d|20[0-4]\\d)\\b';
+const PROMISED  = /(AAYE\s?GE|AAYEN\s?GE|AAEN?GE|AA\s?JAY|AA\s?JAEG|KAR\s?DEN?GE|KARWA\s?DEN?GE|DE\s?DEN?GE|BHEJ\s?DEN?GE|HO\s?JAY|KARWATE|KARTE\s?HAI|DEN?GE)/i;
+const DATE_SRC  = '\\b\\d{1,2}\\s?[-/.]\\s?\\d{1,2}(?:\\s?[-/.]\\s?\\d{2,4})?\\b|\\b(?:19[5-9]\\d|20[0-4]\\d)\\b';
 
 function toValue(raw) {
   const m = String(raw).replace(/₹/g, '').trim().match(/^([\d,]+(?:\.\d+)?)\s*([A-Za-z]*)$/);
@@ -376,10 +486,8 @@ function toValue(raw) {
   return isNaN(n) ? 0 : n * (UNITS[(m[2] || '').toUpperCase()] || 1);
 }
 
-/** Marks up one remark and returns any figures that read as money received. */
 function readRemark(text) {
   const t = String(text || '');
-
   const dates = [];
   const dre = new RegExp(DATE_SRC, 'gi');
   let d;
@@ -391,7 +499,7 @@ function readRemark(text) {
   const received = [], balances = [];
   let figs = 0;
   while ((m = re.exec(t)) !== null) {
-    if (isDate(m.index, re.lastIndex)) continue;          // it is a date, leave it alone
+    if (isDate(m.index, re.lastIndex)) continue;
 
     const after  = t.slice(re.lastIndex, re.lastIndex + 45);
     const before = t.slice(Math.max(0, m.index - 25), m.index);
@@ -408,7 +516,7 @@ function readRemark(text) {
     const v = toValue(m[1]);
     figs++;
     if (kind === 'in' && v) received.push(v);
-    if (kind === 'due' && v) {                     // "ITNA BAKI HAI" — the figure is what is left to collect
+    if (kind === 'due' && v) {
       const w = hits.length && hits[0][0] === 'due' ? hits[0][1][0] : (STILL_DUE.exec(before) || [''])[0];
       if (BALANCE.test(w)) balances.push(v);
     }
@@ -416,13 +524,11 @@ function readRemark(text) {
   return { html: html + esc(t.slice(last)), received, balances, figs };
 }
 
-/* "PAYMENT AA GYI H" with no figure and no "baki" — the whole bill has been paid. */
 const BALANCE  = /(BAKI|BAAKI|BACHA|BCHA|\bRED\b|PENDING|REH\s?GAY)/i;
 const PAY_WORD = /(PAYMENT|PAYMNT|PMT|PAIMENT)/i;
 const PAY_DONE = /(AA\s?G[AY]\w*|AAY[AIE]\b|MIL\s?G[AY]\w*|MILE\b|RECEIVED?|CLEARED?|CREDITED|HO\s?G[AY]\w*)/i;
 const NEGATED  = /(\bNHI\b|\bNAHI\b|\bNAHIN\b|\bNHIN\b|\bNOT\b|\bNO\b|\bNA\b)/i;
 
-/** The latest remark that settles the matter: 'paid', 'open', or '' when no remark says either way. */
 function remarkVerdict(r) {
   if (r._rv !== undefined) return r._rv;
   let v = '';
@@ -437,7 +543,6 @@ function remarkVerdict(r) {
 }
 const paidByRemark = r => !r.closed && remarkVerdict(r) === 'paid';
 
-/** The "baki" figure from the latest remark that states one, or null. */
 function remarkBalance(r) {
   if (r._rb !== undefined) return r._rb;
   let bal = null;
@@ -445,18 +550,6 @@ function remarkBalance(r) {
   return (r._rb = bal);
 }
 
-/**
- * A figure in a remark usually restates the running total already sitting in
- * Amount Received — "75584 ITNE PAYMENT AAYI HAI" when the sheet says 1,25,584
- * received. Adding it on top double counts the same money. So the remark total
- * is compared against the recorded figure and only the excess is used.
- */
-/**
- * A figure in a remark is sometimes the very receipt already typed into an
- * Amount Received cell — "75584 ITNE PAYMENT AAYI HAI" next to a recorded
- * 75584. Adding that again counts one payment twice. A figure that matches no
- * recorded receipt is a separate payment nobody has entered yet, so it counts.
- */
 function remarkStated(r) {
   if (r._rs !== undefined) return r._rs;
   if (r.closed) return (r._rs = 0);
@@ -464,7 +557,7 @@ function remarkStated(r) {
   const seen = new Set();
   r.remarks.forEach(n => readRemark(n.text).received.forEach(v => {
     const x = Math.round(v);
-    if (!recorded.has(x)) seen.add(x);          // already in the sheet, skip it
+    if (!recorded.has(x)) seen.add(x);
   }));
   let said = 0; seen.forEach(v => said += v);
   return (r._rs = said);
@@ -472,13 +565,12 @@ function remarkStated(r) {
 
 function remarkReceived(r) {
   if (r._rr !== undefined) return r._rr;
-  if (r.closed) return (r._rr = 0);          // Full Payment recorded — nothing left to work out
+  if (r.closed) return (r._rr = 0);
   let extra = remarkStated(r);
-  if (r.amount) extra = Math.min(extra, Math.max(r.amount - r.received, 0));   // never below zero
+  if (r.amount) extra = Math.min(extra, Math.max(r.amount - r.received, 0));
   return (r._rr = Math.round(extra));
 }
 
-/* Which calendar week a bill belongs to, from its invoice date. */
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function weekOf(r) {
   if (r._wk !== undefined) return r._wk;
@@ -487,7 +579,7 @@ function weekOf(r) {
   const d = new Date(+p[2], +p[1] - 1, +p[0]);
   if (isNaN(d.getTime())) return (r._wk = null);
 
-  const start = new Date(d); start.setDate(d.getDate() - ((d.getDay() + 6) % 7));   // Monday
+  const start = new Date(d); start.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   const end   = new Date(start); end.setDate(start.getDate() + 6);
   const thu   = new Date(start); thu.setDate(start.getDate() + 3);
   const jan4  = new Date(thu.getFullYear(), 0, 4);
@@ -500,62 +592,85 @@ function weekOf(r) {
                     sort: start.getTime() });
 }
 
-/** Outstanding, with or without the remark figures counted in. */
 function outOf(r) {
   if (r.closed) return 0;
   if (!state.useRemarks) return r.outstanding;
   if (paidByRemark(r)) return 0;
   const calc = r.amount ? Math.max(r.outstanding - remarkReceived(r), 0) : null;
-  const bal  = remarkBalance(r);                       // "ITNA BAKI HAI" written in a remark
+  const bal  = remarkBalance(r);
   if (bal !== null) return calc !== null ? Math.min(bal, calc) : bal;
   return calc !== null ? calc : r.outstanding;
 }
 
-/** Bills still owing: not closed in the sheet and not declared paid in a remark. */
 const openRows = () => DATA.rows.filter(r => !r.closed && !(state.useRemarks && paidByRemark(r)));
 
-/* ---------------- access ---------------- */
 async function dailyToken(pass) {
-  const day = new Date().toISOString().slice(0, 10);          // UTC date
+  const day = new Date().toISOString().slice(0, 10);
   const buf = new TextEncoder().encode(pass + '|' + day);
   const dig = await crypto.subtle.digest('SHA-256', buf);
   return [...new Uint8Array(dig)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-/* sessionStorage, not localStorage: closing the browser clears it, so the
-   passcode is asked for again on the next visit. */
 function remember(pass) { try { sessionStorage.setItem(STORE, pass); } catch (e) {} }
 function recall()       { try { return sessionStorage.getItem(STORE) || ''; } catch (e) { return ''; } }
 function forget()       { try { sessionStorage.removeItem(STORE); localStorage.removeItem(STORE); } catch (e) {} }
 
 function start() {
-  if (!API_URL) return renderNoUrl();
+  if (!API_URL || API_URL === 'YOUR_NEW_APPS_SCRIPT_EXEC_URL') return renderNoUrl();
   if (!window.crypto || !crypto.subtle)
-    return renderGate('This page needs to run over https. Open the GitHub Pages link, not the file on disk.');
+    return renderGate('This page needs to run over https. Open the hosted link, not the file on disk.');
   PASS = recall();
   if (!PASS) return renderGate('');
-  load();
+  load(false);
 }
 
-/* ---------------- data loading ---------------- */
-async function load() {
-  stamp.textContent = 'Loading…';
-  app.innerHTML = '<div class="state-msg wrap"><h2>Loading collections data…</h2>' +
-                  '<p>Reading the FMS, Split and Manually tabs.</p></div>';
+async function load(forceNoCache = false) {
+  if (loading) return;
+  loading = true;
+  btnRefresh.disabled = true;
+  stamp.textContent = forceNoCache ? 'Forcing live refresh…' : (DATA ? 'Syncing…' : 'Loading…');
+
+  if (!DATA) {
+    app.innerHTML = '<div class="state-msg wrap"><h2>Loading collections data…</h2>' +
+                    '<p>Reading the FMS, Split and Manually tabs.</p></div>';
+  }
+
   let token;
   try { token = await dailyToken(PASS); }
-  catch (e) { return renderGate('Could not build the access token in this browser.'); }
+  catch (e) {
+    loading = false;
+    btnRefresh.disabled = false;
+    return renderGate('Could not build the access token in this browser.');
+  }
 
-  const url = API_URL + (API_URL.includes('?') ? '&' : '?') + 'token=' + token + '&v=' + Date.now();
-  fetch(url).then(r => r.json()).then(handle).catch(() => jsonp(url));
+  const url = API_URL + (API_URL.includes('?') ? '&' : '?') +
+              'token=' + token +
+              (forceNoCache ? '&nocache=1' : '') +
+              '&v=' + Date.now();
+
+  fetch(url)
+    .then(r => r.json())
+    .then(d => { loading = false; btnRefresh.disabled = false; secsLeft = AUTO_REFRESH_SEC; handle(d); })
+    .catch(() => jsonp(url));
 }
 
 function jsonp(url) {
   const cb = '__satija_' + Date.now();
-  window[cb] = d => { delete window[cb]; s.remove(); handle(d); };
+  window[cb] = d => {
+    delete window[cb];
+    s.remove();
+    loading = false;
+    btnRefresh.disabled = false;
+    secsLeft = AUTO_REFRESH_SEC;
+    handle(d);
+  };
   const s = document.createElement('script');
   s.src = url + '&callback=' + cb;
-  s.onerror = () => renderError('Could not reach the Apps Script web app. Check that the deployment access is set to "Anyone".');
+  s.onerror = () => {
+    loading = false;
+    btnRefresh.disabled = false;
+    renderError('Could not reach the Apps Script web app. Check that deployment access is set to "Anyone".');
+  };
   document.body.appendChild(s);
 }
 
@@ -564,13 +679,12 @@ function handle(d) {
   if (!d || !d.ok) return renderError((d && d.error) || 'The web app returned an unexpected response.');
   remember(PASS);
   DATA = d;
-  actions.hidden = false;                           // settled bills only show in the weekly view
+  actions.hidden = false;
   stamp.textContent = 'Updated ' + d.generatedAt + ' · ' + openRows().length +
                       ' open bills of ' + d.totalRecords + ' records';
   render();
 }
 
-/* ---------------- filtering ---------------- */
 function visible() {
   const q = state.q.trim().toLowerCase();
   let base = state.tw === 'paid' ? DATA.rows.filter(r => r.paidThisWeek > 0) : openRows();
@@ -584,8 +698,8 @@ function visible() {
     if (state.bucket && bucketOf(r.ageDays) !== state.bucket) return false;
     if (state.week) { const w = weekOf(r); if (!w || w.id !== state.week) return false; }
     if (q) {
-      const hay = [r.party, r.contact, r.phone, r.invoice, r.key, r.person, r.place,
-                   r.stageLabel, r.paymentStatus].join(' ').toLowerCase() +
+      const hay = [r.party, r.contact, r.phone, r.invoice, r.key, (r.mergedKeys || []).join(' '),
+                   r.person, r.place, r.stageLabel, r.paymentStatus].join(' ').toLowerCase() +
                   ' ' + r.remarks.map(x => x.text).join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
@@ -599,15 +713,22 @@ function cmp(a, b) {
   return outOf(b) - outOf(a);
 }
 
-/* ---------------- render ---------------- */
 function render() {
   const rows = visible();
+  const focusId = document.activeElement && document.activeElement.id;
+  const selStart = focusId === 'q' ? document.activeElement.selectionStart : null;
+
   app.innerHTML =
     hero() +
     '<div class="wrap">' + controls(rows) + '</div>' +
     '<div class="wrap"><div class="ledger">' + ledger(rows) + '</div></div>' +
     footerHtml();
   wire();
+
+  if (focusId === 'q') {
+    const n = document.getElementById('q');
+    if (n) { n.focus(); if (selStart !== null) n.setSelectionRange(selStart, selStart); }
+  }
 }
 
 function hero() {
@@ -653,7 +774,7 @@ function controls(rows) {
   const weeks = Object.values(wmap).sort((a, b) => b.sort - a.sort);
   const opt = (v, l, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(l)}</option>`;
   return `<div class="controls">
-    <input type="search" id="q" placeholder="Search party, invoice, phone or remark text" value="${esc(state.q)}">
+    <input type="search" id="q" placeholder="Search party, invoice, key, phone or remark text" value="${esc(state.q)}">
     <select id="src">${opt('', 'All three trackers', state.src)}
       ${opt('FMS', 'Order to Delivery', state.src)}${opt('Split', 'Direct Dispatch', state.src)}${opt('Manually', 'Manual Entry', state.src)}</select>
     <select id="person">${opt('', 'Every sales person', state.person)}${people.map(p => opt(p, p, state.person)).join('')}</select>
@@ -692,14 +813,18 @@ function entry(r) {
     : r.ageDays + ' days past due';
   const pillCls = r.ageDays === null ? '' : r.ageDays > 30 ? 'hot' : r.ageDays > 0 ? 'warm' : '';
 
+  const keyLabel = (r.mergedKeys && r.mergedKeys.length > 1)
+    ? `${r.key} (merged: ${r.mergedKeys.join(', ')})`
+    : r.key;
+
   const meta = [r.contact, r.phone ? `<i>${esc(r.phone)}</i>` : '', r.place, r.person]
     .filter(Boolean).join(' · ');
   const ref = [
-    r.invoice ? 'Invoice ' + esc(r.invoice) : esc(r.key),
+    r.invoice ? 'Invoice ' + esc(r.invoice) : esc(keyLabel),
+    r.invoice ? 'Key ' + esc(keyLabel) : '',
     r.invoiceDate ? 'dated ' + esc(r.invoiceDate) : '',
     r.dueDate ? 'due ' + esc(r.dueDate) : '',
-    r.terms ? esc(r.terms) : '',
-    r.mergedKeys ? 'entered ' + r.mergedKeys.length + ' times, merged' : ''
+    r.terms ? esc(r.terms) : ''
   ].filter(Boolean).join(' · ');
 
   const notes = r.remarks.length
@@ -720,6 +845,15 @@ function entry(r) {
        <div class="mrow ${r.received ? 'got' : ''}"><span>Received</span><b>${r.received ? inr(r.received) : '—'}</b></div>
        <div class="mrow bal"><span>Outstanding</span><b class="${late ? 'late' : ''}">${state.useRemarks && remarkBalance(r) !== null ? inr(outs) : 'Unknown'}</b></div>`;
 
+  const encData = encodeURIComponent(JSON.stringify({
+    src: r.src,
+    key: r.key,
+    keys: r.mergedKeys || [r.key],
+    party: r.party,
+    invoice: r.invoice,
+    stage: r.stage || (STAGE_OPTIONS[r.src] && STAGE_OPTIONS[r.src][0].id) || ''
+  }));
+
   return `<article class="entry src-${r.src} ${late ? 'late' : ''}">
     <div class="who">
       <div class="nm"><span class="tag t-${r.src}">${esc(r.srcLabel)}</span>${esc(r.party)}</div>
@@ -734,6 +868,7 @@ function entry(r) {
       <div class="step">${esc(r.stageLabel)}${r.stagePlanned ? ' · planned ' + esc(r.stagePlanned) : ''}
         ${r.stageOverdue > 0 ? ' · call is ' + r.stageOverdue + ' days late' : ''}</div>
       ${r.paymentStatus ? `<div class="step">Payment noted as ${esc(r.paymentStatus)}</div>` : ''}
+      <button type="button" class="upd-btn" data-upd="${encData}">Update / Payment</button>
     </div>
     <div class="trail">${notes}</div>
   </article>`;
@@ -742,25 +877,148 @@ function entry(r) {
 function footerHtml() {
   const skipped = Object.keys(DATA.skipped || {});
   return `<footer><div class="wrap">
-    <p>Built from the FMS, Split and Manually tabs. An item counts as pending until a stage records
-    a full payment, so half payments stay on the list with the balance shown.</p>
-    <p>The FMS and Split tabs repeat the same invoice on several rows. Each invoice or PO number is
-    counted once here, which is why the totals are lower than a plain sum of the sheet.</p>
+    <p>Built directly from the FMS, Split and Manually tabs (without Looker Studio or Google Forms).
+    Same-invoice duplicate PI entries are merged and counted once.</p>
     ${DATA.cancelled ? `<p>${DATA.cancelled} bill${DATA.cancelled > 1 ? 's are' : ' is'} left out because a remark says the order was cancelled.</p>` : ''}
     ${skipped.length ? `<p>Could not read: ${esc(skipped.join(', '))}.</p>` : ''}
-    <p>Build 15 · a remark figure counts only when it is not already in an Amount Received cell.
-    A remark such as "PAYMENT AA GYI HAI" with no "baki" or promise marks the bill paid, and "ITNA BAKI HAI" sets the balance.</p>
+    <p>Build 17 · Live 60s sync + Direct Sheet Write</p>
     <p><button id="signout">Sign out now</button></p>
   </div></footer>`;
 }
 
+/* ---------------- modals & post write ---------------- */
+const updModal = document.getElementById('updModal');
+const manModal = document.getElementById('manModal');
+
+function openUpdModal(info) {
+  activeRow = info;
+  document.getElementById('updTitle').textContent = info.party;
+  document.getElementById('updSub').textContent =
+    `${info.src} · ${(info.keys || [info.key]).join(', ')}${info.invoice ? ' · Inv ' + info.invoice : ''}`;
+
+  const sel = document.getElementById('updStage');
+  const opts = STAGE_OPTIONS[info.src] || [];
+  sel.innerHTML = opts.map(o => `<option value="${esc(o.id)}"${o.id === info.stage ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
+
+  document.getElementById('updStatus').value = '';
+  document.getElementById('updAmt').value = '';
+  document.getElementById('updAmtDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('updRemark').value = '';
+  document.getElementById('updErr').style.display = 'none';
+  updModal.classList.add('open');
+}
+
+function closeUpdModal() { updModal.classList.remove('open'); activeRow = null; }
+
+document.getElementById('updCancel').onclick = closeUpdModal;
+document.getElementById('updSave').onclick = async () => {
+  if (!activeRow) return;
+  const errEl = document.getElementById('updErr');
+  const saveBtn = document.getElementById('updSave');
+  errEl.style.display = 'none';
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Saving…';
+
+  try {
+    const token = await dailyToken(PASS);
+    const payload = {
+      token: token,
+      action: 'updateStage',
+      src: activeRow.src,
+      key: activeRow.key,
+      keys: activeRow.keys || [activeRow.key],
+      stage: document.getElementById('updStage').value,
+      status: document.getElementById('updStatus').value,
+      amt: document.getElementById('updAmt').value,
+      amtDate: document.getElementById('updAmtDate').value,
+      remark: document.getElementById('updRemark').value.trim()
+    };
+
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    const out = await res.json();
+    if (!out || !out.ok) throw new Error((out && out.error) || 'Failed to save update');
+
+    closeUpdModal();
+    await load(true);
+  } catch (e) {
+    errEl.textContent = e.message || String(e);
+    errEl.style.display = 'block';
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Save to sheet';
+  }
+};
+
+document.getElementById('btnNewManual').onclick = () => {
+  document.getElementById('manParty').value = '';
+  document.getElementById('manAmount').value = '';
+  document.getElementById('manDue').value = '';
+  document.getElementById('manPhone').value = '';
+  document.getElementById('manPlace').value = '';
+  document.getElementById('manPerson').value = '';
+  document.getElementById('manReason').value = '';
+  document.getElementById('manErr').style.display = 'none';
+  manModal.classList.add('open');
+};
+
+document.getElementById('manCancel').onclick = () => manModal.classList.remove('open');
+document.getElementById('manSave').onclick = async () => {
+  const errEl = document.getElementById('manErr');
+  const saveBtn = document.getElementById('manSave');
+  errEl.style.display = 'none';
+
+  const party = document.getElementById('manParty').value.trim();
+  const amount = document.getElementById('manAmount').value.trim();
+  if (!party || !amount) {
+    errEl.textContent = 'Party Name and Amount are required.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Adding…';
+
+  try {
+    const token = await dailyToken(PASS);
+    const payload = {
+      token: token,
+      action: 'addManual',
+      party: party,
+      amount: amount,
+      dueDate: document.getElementById('manDue').value,
+      phone: document.getElementById('manPhone').value.trim(),
+      address: document.getElementById('manPlace').value.trim(),
+      person: document.getElementById('manPerson').value.trim(),
+      reason: document.getElementById('manReason').value.trim()
+    };
+
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    const out = await res.json();
+    if (!out || !out.ok) throw new Error((out && out.error) || 'Failed to add entry');
+
+    manModal.classList.remove('open');
+    await load(true);
+  } catch (e) {
+    errEl.textContent = e.message || String(e);
+    errEl.style.display = 'block';
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Add entry';
+  }
+};
+
 /* ---------------- interaction ---------------- */
 function wire() {
   const q = document.getElementById('q');
-  if (q) q.oninput = e => {
-    state.q = e.target.value; const p = e.target.selectionStart; render();
-    const n = document.getElementById('q'); n.focus(); n.setSelectionRange(p, p);
-  };
+  if (q) q.oninput = e => { state.q = e.target.value; render(); };
   const bind = (id, key) => { const el = document.getElementById(id);
     if (el) el.onchange = e => { state[key] = e.target.value; render(); }; };
   bind('src','src'); bind('person','person'); bind('bucket','bucket'); bind('sort','sort');
@@ -774,6 +1032,12 @@ function wire() {
 
   const so = document.getElementById('signout');
   if (so) so.onclick = signOut;
+
+  document.querySelectorAll('.upd-btn').forEach(btn => {
+    btn.onclick = () => {
+      try { openUpdModal(JSON.parse(decodeURIComponent(btn.dataset.upd))); } catch (e) {}
+    };
+  });
 }
 
 function signOut() {
@@ -782,7 +1046,7 @@ function signOut() {
   renderGate('');
 }
 
-document.getElementById('btnRefresh').onclick = load;
+btnRefresh.onclick = () => load(true);
 document.getElementById('btnSignout').onclick = signOut;
 document.getElementById('btnPrint').onclick = () => window.print();
 document.getElementById('btnCsv').onclick = () => {
@@ -804,7 +1068,6 @@ document.getElementById('btnCsv').onclick = () => {
   a.click();
 };
 
-/* ---------------- gate screens ---------------- */
 function renderGate(msg) {
   actions.hidden = true;
   stamp.textContent = 'Locked';
@@ -827,7 +1090,7 @@ function renderGate(msg) {
     eye.setAttribute('aria-pressed', String(!shown));
     pw.focus();
   };
-  const go = () => { const v = pw.value.trim(); if (!v) return; PASS = v; load(); };
+  const go = () => { const v = pw.value.trim(); if (!v) return; PASS = v; load(false); };
   document.getElementById('go').onclick = go;
   pw.onkeydown = e => { if (e.key === 'Enter') go(); };
   pw.focus();
@@ -836,9 +1099,8 @@ function renderGate(msg) {
 function renderNoUrl() {
   app.innerHTML = `<div class="gate">
     <h2>This copy is not set up yet</h2>
-    <p>Open <code>index.html</code>, find <code>const API_URL = ""</code> near the top of the script,
-       and paste the Apps Script web app URL that ends in <code>/exec</code>. Commit it and the
-       dashboard will connect on its own from then on.</p>
+    <p>Open <code>index.html</code>, find <code>const API_URL = "YOUR_NEW_APPS_SCRIPT_EXEC_URL"</code> near the top of the script,
+       and paste the Apps Script web app URL that ends in <code>/exec</code>.</p>
   </div>`;
 }
 
@@ -848,6 +1110,16 @@ function renderError(msg) {
     <p style="font-size:14px;color:var(--ink2)">Open the web app URL directly in a browser tab. If it asks you
     to sign in, redeploy it with <b>Execute as: Me</b> and <b>Who has access: Anyone</b>.</p></div>`;
 }
+
+setInterval(() => {
+  if (!PASS || !DATA || !chkAuto.checked || document.visibilityState !== 'visible') return;
+  secsLeft--;
+  if (secsLeft <= 0) {
+    secsLeft = AUTO_REFRESH_SEC;
+    load(false);
+  }
+  cdEl.textContent = secsLeft;
+}, 1000);
 
 start();
 </script>
