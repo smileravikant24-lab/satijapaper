@@ -203,8 +203,6 @@ a{color:var(--brand-deep)}
 .mrow.bal b{font-family:Archivo;font-size:19px;font-weight:700;line-height:1.15}
 .mrow.bal b.late{color:var(--red)}
 .mrow.miss b{color:var(--amber);font-weight:600}
-.mrow.said b{color:var(--amber);font-weight:600}
-.mrow.said span{color:var(--amber)}
 
 .state .pill{
   display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:2px;
@@ -225,14 +223,8 @@ a{color:var(--brand-deep)}
 .note .st{font-size:11px;font-weight:600;color:var(--ink3);padding-top:2px}
 .note .tx{color:var(--ink);word-break:break-word}
 .note .dt{color:var(--ink3);font-size:12px;margin-left:6px;white-space:nowrap}
-.note mark{padding:0 4px;border-radius:2px;font-weight:600}
-.note mark.m-in{background:#dcefe2;color:#0f5230}
-.note mark.m-due{background:#f8e2dd;color:#8c2a19}
-.note mark.m-soon{background:#eae7f2;color:#40337a}
-.note mark.m-none{background:#fbeecb;color:#6f4405}
 .trail .none{font-size:13px;color:var(--ink3);font-style:italic}
 
-/* ---------- modal ---------- */
 .modal-backdrop{
   position:fixed;inset:0;background:rgba(18,33,27,.55);z-index:50;
   display:none;align-items:center;justify-content:center;padding:16px
@@ -252,13 +244,11 @@ a{color:var(--brand-deep)}
   width:100%;background:var(--paper);border:1px solid var(--rule);border-radius:3px;padding:8px 10px;font-size:14px
 }
 .field textarea{min-height:66px;resize:vertical}
-.hint{font-size:11.5px;color:var(--brand-deep);margin-top:4px;font-weight:500}
 .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .m-btn{padding:8px 14px;border-radius:3px;border:1px solid var(--rule);background:var(--paper);cursor:pointer;font-size:13.5px}
 .m-btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:500}
 .m-btn:disabled{opacity:.6;cursor:not-allowed}
 
-/* ---------- gate / states ---------- */
 .state-msg{padding:60px 0;text-align:center;color:var(--ink2)}
 .state-msg h2{font-size:19px;margin-bottom:8px;color:var(--ink)}
 .gate{max-width:430px;margin:70px auto;background:var(--card);border:1px solid var(--rule);border-radius:4px;padding:28px 30px}
@@ -335,7 +325,7 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
         <select id="updStatus">
           <option value="">— Keep unchanged —</option>
           <option value="Full Payment">Full Payment</option>
-          <option value="Half Payment">Half Payment</option>
+          <option value="Partial Payment">Partial Payment</option>
           <option value="DONE">DONE</option>
           <option value="NOT DONE">NOT DONE</option>
         </select>
@@ -344,7 +334,7 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
     <div class="row2">
       <div class="field">
         <label for="updAmt">Amount Received (₹)</label>
-        <input type="number" id="updAmt" min="0" step="any" placeholder="e.g. 152515">
+        <input type="number" id="updAmt" min="0" step="any" placeholder="Enter amount">
       </div>
       <div class="field">
         <label for="updAmtDate">Payment Date</label>
@@ -353,12 +343,11 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
     </div>
     <div class="field">
       <label for="updLeadDays">Next Follow-up Lead Time (Days, optional)</label>
-      <input type="number" id="updLeadDays" min="0" max="180" step="1" placeholder="e.g. 6 (baaki payment ke liye din)">
-      <div class="hint" id="leadHint"></div>
+      <input type="number" id="updLeadDays" min="0" max="180" step="1" placeholder="e.g. 6">
     </div>
     <div class="field">
       <label for="updRemark">Remark / Follow-up Note</label>
-      <textarea id="updRemark" placeholder="e.g. Half payment aa gayi hai, baaki 6 din baad denge"></textarea>
+      <textarea id="updRemark" placeholder="Enter remark"></textarea>
     </div>
     <div id="updErr" class="err" style="display:none;margin:8px 0 0"></div>
     <div class="modal-actions">
@@ -375,11 +364,11 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
     <div class="m-sub">Adds a new CRM row directly into the Manually tab</div>
     <div class="field">
       <label for="manParty">Party Name *</label>
-      <input type="text" id="manParty" required placeholder="e.g. Shiv Paper Mart">
+      <input type="text" id="manParty" required placeholder="Enter party name">
     </div>
     <div class="field">
       <label for="manAmount">Amount (₹) *</label>
-      <input type="number" id="manAmount" min="1" step="any" required placeholder="e.g. 150000">
+      <input type="number" id="manAmount" min="1" step="any" required placeholder="Enter amount">
     </div>
     <div class="field">
       <label for="manDue">Due Date</label>
@@ -387,19 +376,19 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
     </div>
     <div class="field">
       <label for="manPhone">Phone Number</label>
-      <input type="text" id="manPhone" placeholder="e.g. 9810000000">
+      <input type="text" id="manPhone" placeholder="Enter phone number">
     </div>
     <div class="field">
       <label for="manPlace">Address / Area</label>
-      <input type="text" id="manPlace" placeholder="e.g. Chawri Bazar">
+      <input type="text" id="manPlace" placeholder="Enter address / area">
     </div>
     <div class="field">
       <label for="manPerson">Sales Person / Owner</label>
-      <input type="text" id="manPerson" placeholder="e.g. Mr. Mukesh Shukla">
+      <input type="text" id="manPerson" placeholder="Enter sales person">
     </div>
     <div class="field">
       <label for="manReason">Reason / Note</label>
-      <input type="text" id="manReason" placeholder="e.g. Advance / Balance follow-up">
+      <input type="text" id="manReason" placeholder="Enter reason">
     </div>
     <div id="manErr" class="err" style="display:none;margin:8px 0 0"></div>
     <div class="modal-actions">
@@ -453,7 +442,7 @@ const STORE      = 'satija_pp_key';
 
 let DATA = null, PASS = '', loading = false, secsLeft = AUTO_REFRESH_SEC;
 let activeRow = null;
-const state = { q:'', src:'', person:'', bucket:'', sort:'out', group:false, useRemarks:true, week:'', tw:'' };
+const state = { q:'', src:'', person:'', bucket:'', sort:'out', group:false, week:'', tw:'' };
 
 const BUCKETS = [
   {id:'notdue', label:'Not due yet',   test:d => d !== null && d < 0},
@@ -476,112 +465,6 @@ const esc = s => String(s == null ? '' : s)
 const bucketOf = d => (BUCKETS.find(b => b.test(d)) || {}).id || 'unknown';
 const sum = (arr, f) => arr.reduce((t, x) => t + (f(x) || 0), 0);
 
-const MONEY_SRC =
-  '(₹\\s?[\\d,]+(?:\\.\\d+)?' +
-  '|\\b\\d+(?:\\.\\d+)?\\s*(?:LAKHS|LAKH|LAKS|LAK|LACS|LAC|CRORES|CRORE|CR|THOUSAND|HAZAR|HAJAR|HZR|K)\\b' +
-  '|\\b\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d+)?\\b' +
-  '|\\b\\d{4,}(?:\\.\\d+)?\\b)';
-const UNITS = { LAKH:1e5, LAKHS:1e5, LAK:1e5, LAKS:1e5, LAC:1e5, LACS:1e5,
-                CR:1e7, CRORE:1e7, CRORES:1e7,
-                THOUSAND:1e3, HAZAR:1e3, HAJAR:1e3, HZR:1e3, K:1e3 };
-
-const CAME_IN   = /(AA\s?GAY|AA\s?GY|AAYE|AAYA|AAYI|MIL\s?GAY|MILE|KIYE|KAR\s?DIY|KARWA\s?DIY|DE\s?DIY|DIYE|CLEAR|RECEIV|CREDIT|TRANSFER|BHEJ\s?DIY|PAID)/i;
-const STILL_DUE = /(BAKI|BACHA|\bRED\b|PENDING|MAGN|MANGN|LENI|LENA|DENA|CHAHIYE|\bDUE\b|KARWANA|KARNA|REH\s?GAY)/i;
-const PROMISED  = /(AAYE\s?GE|AAYEN\s?GE|AAEN?GE|AA\s?JAY|AA\s?JAEG|KAR\s?DEN?GE|KARWA\s?DEN?GE|DE\s?DEN?GE|BHEJ\s?DEN?GE|HO\s?JAY|KARWATE|KARTE\s?HAI|DEN?GE)/i;
-const DATE_SRC  = '\\b\\d{1,2}\\s?[-/.]\\s?\\d{1,2}(?:\\s?[-/.]\\s?\\d{2,4})?\\b|\\b(?:19[5-9]\\d|20[0-4]\\d)\\b';
-
-function toValue(raw) {
-  const m = String(raw).replace(/₹/g, '').trim().match(/^([\d,]+(?:\.\d+)?)\s*([A-Za-z]*)$/);
-  if (!m) return 0;
-  const n = parseFloat(m[1].replace(/,/g, ''));
-  return isNaN(n) ? 0 : n * (UNITS[(m[2] || '').toUpperCase()] || 1);
-}
-
-function readRemark(text) {
-  const t = String(text || '');
-  const dates = [];
-  const dre = new RegExp(DATE_SRC, 'gi');
-  let d;
-  while ((d = dre.exec(t)) !== null) dates.push([d.index, dre.lastIndex]);
-  const isDate = (a, b) => dates.some(r => a < r[1] && b > r[0]);
-
-  const re = new RegExp(MONEY_SRC, 'gi');
-  let html = '', last = 0, m;
-  const received = [], balances = [];
-  let figs = 0;
-  while ((m = re.exec(t)) !== null) {
-    if (isDate(m.index, re.lastIndex)) continue;
-
-    const after  = t.slice(re.lastIndex, re.lastIndex + 45);
-    const before = t.slice(Math.max(0, m.index - 25), m.index);
-    const hits = [['due', STILL_DUE.exec(after)], ['soon', PROMISED.exec(after)], ['in', CAME_IN.exec(after)]]
-      .filter(h => h[1]).sort((a, b) => a[1].index - b[1].index);
-
-    let kind = hits.length ? hits[0][0]
-      : STILL_DUE.test(before) ? 'due'
-      : PROMISED.test(before)  ? 'soon'
-      : CAME_IN.test(before)   ? 'in' : 'none';
-
-    html += esc(t.slice(last, m.index)) + `<mark class="m-${kind}">${esc(m[1])}</mark>`;
-    last = re.lastIndex;
-    const v = toValue(m[1]);
-    figs++;
-    if (kind === 'in' && v) received.push(v);
-    if (kind === 'due' && v) {
-      const w = hits.length && hits[0][0] === 'due' ? hits[0][1][0] : (STILL_DUE.exec(before) || [''])[0];
-      if (BALANCE.test(w)) balances.push(v);
-    }
-  }
-  return { html: html + esc(t.slice(last)), received, balances, figs };
-}
-
-const BALANCE  = /(BAKI|BAAKI|BACHA|BCHA|\bRED\b|PENDING|REH\s?GAY)/i;
-const PAY_WORD = /(PAYMENT|PAYMNT|PMT|PAIMENT)/i;
-const PAY_DONE = /(AA\s?G[AY]\w*|AAY[AIE]\b|MIL\s?G[AY]\w*|MILE\b|RECEIVED?|CLEARED?|CREDITED|HO\s?G[AY]\w*)/i;
-const NEGATED  = /(\bNHI\b|\bNAHI\b|\bNAHIN\b|\bNHIN\b|\bNOT\b|\bNO\b|\bNA\b)/i;
-
-function remarkVerdict(r) {
-  if (r._rv !== undefined) return r._rv;
-  let v = '';
-  r.remarks.forEach(n => {
-    const t = String(n.text || '');
-    if (!t) return;
-    const info = readRemark(t);
-    if (PAY_WORD.test(t) && PAY_DONE.test(t) && !info.figs && !STILL_DUE.test(t) && !PROMISED.test(t) && !NEGATED.test(t)) v = 'paid';
-    else if (STILL_DUE.test(t) || PROMISED.test(t) || NEGATED.test(t)) v = 'open';
-  });
-  return (r._rv = v);
-}
-const paidByRemark = r => !r.closed && remarkVerdict(r) === 'paid';
-
-function remarkBalance(r) {
-  if (r._rb !== undefined) return r._rb;
-  let bal = null;
-  if (!r.closed) r.remarks.forEach(n => { const b = readRemark(n.text).balances; if (b.length) bal = b[b.length - 1]; });
-  return (r._rb = bal);
-}
-
-function remarkStated(r) {
-  if (r._rs !== undefined) return r._rs;
-  if (r.closed) return (r._rs = 0);
-  const recorded = new Set((r.receipts || []).map(v => Math.round(v)));
-  const seen = new Set();
-  r.remarks.forEach(n => readRemark(n.text).received.forEach(v => {
-    const x = Math.round(v);
-    if (!recorded.has(x)) seen.add(x);
-  }));
-  let said = 0; seen.forEach(v => said += v);
-  return (r._rs = said);
-}
-
-function remarkReceived(r) {
-  if (r._rr !== undefined) return r._rr;
-  if (r.closed) return (r._rr = 0);
-  let extra = remarkStated(r);
-  if (r.amount) extra = Math.min(extra, Math.max(r.amount - r.received, 0));
-  return (r._rr = Math.round(extra));
-}
-
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function weekOf(r) {
   if (r._wk !== undefined) return r._wk;
@@ -603,17 +486,13 @@ function weekOf(r) {
                     sort: start.getTime() });
 }
 
+/* Direct sheet value only — no amount calculation */
 function outOf(r) {
   if (r.closed) return 0;
-  if (!state.useRemarks) return r.outstanding;
-  if (paidByRemark(r)) return 0;
-  const calc = r.amount ? Math.max(r.outstanding - remarkReceived(r), 0) : null;
-  const bal  = remarkBalance(r);
-  if (bal !== null) return calc !== null ? Math.min(bal, calc) : bal;
-  return calc !== null ? calc : r.outstanding;
+  return Number(r.outstanding) || 0;
 }
 
-const openRows = () => DATA.rows.filter(r => !r.closed && !(state.useRemarks && paidByRemark(r)));
+const openRows = () => DATA.rows.filter(r => !r.closed);
 
 async function dailyToken(pass) {
   const day = new Date().toISOString().slice(0, 10);
@@ -768,7 +647,7 @@ function hero() {
       <p class="hero-note">
         <b>${all.length}</b> open bills across <b>${parties}</b> parties.
         <b>${compact(sum(over30, r => outOf(r)))}</b> of it is more than 30 days past due.
-        ${noAmt.length ? `<b>${noAmt.length}</b> item${noAmt.length > 1 ? 's have' : ' has'} no invoice value filled in the sheet, so the real figure is higher.` : ''}
+        ${noAmt.length ? `<b>${noAmt.length}</b> item${noAmt.length > 1 ? 's have' : ' has'} no invoice value filled in the sheet.` : ''}
       </p>
     </div>
     <div>
@@ -794,7 +673,6 @@ function controls(rows) {
     <select id="week">${opt('', 'Any bill week', state.week)}${weeks.map(w => opt(w.id, w.label, state.week)).join('')}</select>
     <select id="sort">${opt('out', 'Biggest amount first', state.sort)}${opt('age', 'Oldest first', state.sort)}${opt('party', 'Party A to Z', state.sort)}</select>
     <button class="ghost" id="grp" aria-pressed="${state.group}">Group by party</button>
-    <button class="ghost" id="rem" aria-pressed="${state.useRemarks}" title="Counts figures like '7 LAK AAYE HAI' as money received">Count remark amounts</button>
     <span class="spacer"></span>
     <span class="count">${rows.length} shown · ${compact(sum(rows, r => outOf(r)))}</span>
   </div>`;
@@ -816,8 +694,6 @@ function ledger(rows) {
 
 function entry(r) {
   const outs = outOf(r);
-  const said  = state.useRemarks ? remarkStated(r) : 0;
-  const extra = state.useRemarks ? remarkReceived(r) : 0;
   const late = r.ageDays !== null && r.ageDays > 30;
   const ageTxt = r.ageDays === null ? 'No due date in sheet'
     : r.ageDays < 0 ? Math.abs(r.ageDays) + ' days left to pay'
@@ -840,7 +716,7 @@ function entry(r) {
 
   const notes = r.remarks.length
     ? r.remarks.map(n => `<div class="note"><span class="st">${esc(n.stage)}</span>
-        <span class="tx">${readRemark(n.text).html}${n.date ? `<span class="dt">${esc(n.date)}</span>` : ''}</span></div>`).join('')
+        <span class="tx">${esc(n.text)}${n.date ? `<span class="dt">${esc(n.date)}</span>` : ''}</span></div>`).join('')
     : '<div class="none">No follow-up remark has been written for this one yet.</div>';
 
   const money = r.closed
@@ -850,11 +726,10 @@ function entry(r) {
     : r.amount
     ? `<div class="mrow"><span>Invoice total</span><b>${inr(r.amount)}</b></div>
        <div class="mrow ${r.received ? 'got' : ''}"><span>Received</span><b>${r.received ? inr(r.received) : '—'}</b></div>
-       ${said ? `<div class="mrow said"><span>Said in remarks</span><b>${inr(said)}</b></div>` : ''}
        <div class="mrow bal"><span>Outstanding</span><b class="${late ? 'late' : ''}">${inr(outs)}</b></div>`
     : `<div class="mrow miss"><span>Invoice total</span><b>Not filled in sheet</b></div>
        <div class="mrow ${r.received ? 'got' : ''}"><span>Received</span><b>${r.received ? inr(r.received) : '—'}</b></div>
-       <div class="mrow bal"><span>Outstanding</span><b class="${late ? 'late' : ''}">${state.useRemarks && remarkBalance(r) !== null ? inr(outs) : 'Unknown'}</b></div>`;
+       <div class="mrow bal"><span>Outstanding</span><b class="${late ? 'late' : ''}">—</b></div>`;
 
   const encData = encodeURIComponent(JSON.stringify({
     src: r.src,
@@ -862,7 +737,6 @@ function entry(r) {
     keys: r.mergedKeys || [r.key],
     party: r.party,
     invoice: r.invoice,
-    outstanding: outs,
     stage: r.stage || (STAGE_OPTIONS[r.src] && STAGE_OPTIONS[r.src][0].id) || ''
   }));
 
@@ -872,9 +746,7 @@ function entry(r) {
       <div class="meta">${meta}</div>
       <div class="meta">${ref}</div>
     </div>
-    <div class="money">${money}
-      ${extra ? '<div class="mrow said"><span>Note</span><b>Read from remarks, not recorded</b></div>' : ''}
-    </div>
+    <div class="money">${money}</div>
     <div class="state">
       <span class="pill ${r.closed ? 'done' : pillCls}">${r.closed ? 'Paid in full' + (r.paidOn ? ' on ' + esc(r.paidOn) : '') : esc(ageTxt)}</span>
       <div class="step">${esc(r.stageLabel)}${r.stagePlanned ? ' · planned ' + esc(r.stagePlanned) : ''}
@@ -892,42 +764,17 @@ function footerHtml() {
   </div></footer>`;
 }
 
-/* ---------------- modals & post write ---------------- */
 const updModal    = document.getElementById('updModal');
 const manModal    = document.getElementById('manModal');
 const updStatus   = document.getElementById('updStatus');
 const updAmt      = document.getElementById('updAmt');
 const updLeadDays = document.getElementById('updLeadDays');
-const leadHint    = document.getElementById('leadHint');
-
-function updateLeadHint() {
-  const days = parseInt(updLeadDays.value, 10);
-  if (days > 0) {
-    const dt = new Date(Date.now() + days * 864e5);
-    const fmtDt = dt.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
-    leadHint.textContent = `Next follow-up will be scheduled for ${fmtDt} (+${days} days)`;
-  } else {
-    leadHint.textContent = '';
-  }
-}
-
-updLeadDays.oninput = updateLeadHint;
-updStatus.onchange = () => {
-  if (!activeRow) return;
-  if (updStatus.value === 'Full Payment' && !updAmt.value && activeRow.outstanding > 0) {
-    updAmt.value = Math.round(activeRow.outstanding);
-    updLeadDays.value = '';
-  } else if (updStatus.value === 'Half Payment' && !updAmt.value && activeRow.outstanding > 0) {
-    updAmt.value = Math.round(activeRow.outstanding / 2);
-  }
-  updateLeadHint();
-};
 
 function openUpdModal(info) {
   activeRow = info;
   document.getElementById('updTitle').textContent = info.party;
   document.getElementById('updSub').textContent =
-    `${info.src} · ${(info.keys || [info.key]).join(', ')}${info.invoice ? ' · Inv ' + info.invoice : ''} · Due ${inr(info.outstanding)}`;
+    `${info.src} · ${(info.keys || [info.key]).join(', ')}${info.invoice ? ' · Inv ' + info.invoice : ''}`;
 
   const sel = document.getElementById('updStage');
   const opts = STAGE_OPTIONS[info.src] || [];
@@ -937,7 +784,6 @@ function openUpdModal(info) {
   updAmt.value = '';
   document.getElementById('updAmtDate').value = new Date().toISOString().slice(0, 10);
   updLeadDays.value = '';
-  leadHint.textContent = '';
   document.getElementById('updRemark').value = '';
   document.getElementById('updErr').style.display = 'none';
   updModal.classList.add('open');
@@ -1053,7 +899,6 @@ document.getElementById('manSave').onclick = async () => {
   }
 };
 
-/* ---------------- interaction ---------------- */
 function wire() {
   const q = document.getElementById('q');
   if (q) q.oninput = e => { state.q = e.target.value; render(); };
@@ -1064,9 +909,6 @@ function wire() {
 
   const g = document.getElementById('grp');
   if (g) g.onclick = () => { state.group = !state.group; render(); };
-
-  const rm = document.getElementById('rem');
-  if (rm) rm.onclick = () => { state.useRemarks = !state.useRemarks; render(); };
 
   const so = document.getElementById('signout');
   if (so) so.onclick = signOut;
@@ -1090,12 +932,11 @@ document.getElementById('btnPrint').onclick = () => window.print();
 document.getElementById('btnCsv').onclick = () => {
   if (!DATA) return;
   const head = ['Source','Party','Contact','Phone','Sales person','Invoice / key','Invoice date',
-                'Due date','Invoice amount','Received (sheet)','Said in remarks','Outstanding','Days past due',
+                'Due date','Invoice amount','Received (sheet)','Outstanding','Days past due',
                 'Current step','Payment status','All remarks'];
   const cell = v => '"' + String(v == null ? '' : v).replace(/"/g,'""') + '"';
   const body = visible().map(r => [r.srcLabel, r.party, r.contact, r.phone, r.person,
-    r.invoice || r.key, r.invoiceDate, r.dueDate, r.amount, r.received,
-    state.useRemarks ? remarkStated(r) : 0, outOf(r),
+    r.invoice || r.key, r.invoiceDate, r.dueDate, r.amount, r.received, outOf(r),
     r.ageDays, r.stageLabel, r.paymentStatus,
     r.remarks.map(n => n.stage + ': ' + n.text).join(' | ')].map(cell).join(','));
   const blob = new Blob(['\uFEFF' + [head.map(cell).join(','), ...body].join('\n')],
