@@ -486,7 +486,6 @@ function weekOf(r) {
                     sort: start.getTime() });
 }
 
-/* Direct sheet value only — no amount calculation */
 function outOf(r) {
   if (r.closed) return 0;
   return Number(r.outstanding) || 0;
@@ -638,7 +637,6 @@ function hero() {
 
   const parties = new Set(all.map(r => r.party.trim().toUpperCase())).size;
   const over30  = all.filter(r => r.ageDays !== null && r.ageDays > 30);
-  const noAmt   = all.filter(r => !r.amount);
 
   return `<section class="hero"><div class="wrap"><div class="hero-grid">
     <div>
@@ -647,7 +645,6 @@ function hero() {
       <p class="hero-note">
         <b>${all.length}</b> open bills across <b>${parties}</b> parties.
         <b>${compact(sum(over30, r => outOf(r)))}</b> of it is more than 30 days past due.
-        ${noAmt.length ? `<b>${noAmt.length}</b> item${noAmt.length > 1 ? 's have' : ' has'} no invoice value filled in the sheet.` : ''}
       </p>
     </div>
     <div>
