@@ -1553,10 +1553,10 @@ function App() {
         if (!salesReportTableRows.length) return Toast.fire({ icon: 'warning', title: 'No GP rows to export.' });
         const dimLabel = salesReportView === 'po' ? 'PO No' : salesReportView === 'party' ? 'Party' : salesReportView === 'sales' ? 'Sales Person' : salesReportView === 'mills' ? 'Mill' : salesReportView === 'product' ? 'Product' : 'Warehouse';
         const headers = salesReportView === 'po'
-            ? ['Date', 'Date Basis', 'PO No', 'Invoice No.', 'Truck No.', 'Party Name', 'Item', 'Qty', 'Sale Price', 'Buy Price', 'Revenue', '% Revenue', 'COGS', 'Raw Price', 'Raw Cost', 'Insurance', 'Freight', 'Total GP', '% GP', 'Verified']
+            ? ['Date', 'Date Basis', 'PO No', 'Invoice No.', 'Truck No.', 'Party Name', 'Item', 'Qty', 'Sale Price', 'Buy Price', 'COGS', 'Raw Cost', 'Insurance', 'Freight', 'Revenue', '% Revenue', 'Total GP', '% GP', 'Verified']
             : salesReportView === 'product'
-                ? ['Date / Period', 'Date Basis', 'Product', 'Qty', 'Avg Sale Price', 'Avg Buy Price', 'Revenue', '% Revenue', 'COGS', 'Avg Raw Price', 'Raw Cost', 'Insurance', 'Freight', 'Total GP', '% GP', 'Verified']
-                : ['Date / Period', 'Date Basis', dimLabel, 'Transactions', 'Revenue', '% Revenue', 'COGS', 'Avg Raw Price', 'Raw Cost', 'Insurance', 'Freight', 'Total GP', '% GP', 'Verified'];
+                ? ['Date / Period', 'Date Basis', 'Product', 'Qty', 'Avg Sale Price', 'Avg Buy Price', 'COGS', 'Raw Cost', 'Insurance', 'Freight', 'Revenue', '% Revenue', 'Total GP', '% GP', 'Verified']
+                : ['Date / Period', 'Date Basis', dimLabel, 'Transactions', 'COGS', 'Raw Cost', 'Insurance', 'Freight', 'Revenue', '% Revenue', 'Total GP', '% GP', 'Verified'];
         const dateBasis = isPurchaseDateView ? 'Purchase Date' : 'Sale Date';
         const escCsv = (val) => '"' + (val !== undefined && val !== null ? String(val).replace(/"/g, '""') : '') + '"';
         const lines = [headers.map(escCsv).join(',')];
@@ -1577,13 +1577,12 @@ function App() {
                         item.qty !== undefined ? n2(item.qty) : '-',
                         item.rate !== null && item.rate !== undefined ? n2(item.rate, true) : '-',
                         item.buyPrice !== null && item.buyPrice !== undefined ? n2(item.buyPrice, true) : '-',
-                        n2(itemRev, true),
-                        `${itemPctRev.toFixed(2)}%`,
                         first ? n2(row.cogs, true) : '',
-                        first ? (row.rawPrice !== null ? n2(row.rawPrice, true) : '-') : '',
                         first ? n2(row.rawCost, true) : '',
                         first ? n2(row.insurance, true) : '',
                         first ? n2(row.freight, true) : '',
+                        n2(itemRev, true),
+                        `${itemPctRev.toFixed(2)}%`,
                         first ? n2(row.totalGP, true) : '',
                         first ? `${row.pctGP.toFixed(2)}%` : '',
                         first ? verLabel : ''
@@ -1594,17 +1593,15 @@ function App() {
                     row.dateDisplay, dateBasis, row.name, n2(row.totalQty),
                     row.salePrice !== null ? n2(row.salePrice, true) : '-',
                     row.buyPrice !== null ? n2(row.buyPrice, true) : '-',
+                    n2(row.cogs, true), n2(row.rawCost, true), n2(row.insurance, true), n2(row.freight, true),
                     n2(row.revenue, true), `${row.pctRevenue.toFixed(2)}%`,
-                    n2(row.cogs, true), row.rawPrice !== null ? n2(row.rawPrice, true) : '-',
-                    n2(row.rawCost, true), n2(row.insurance, true), n2(row.freight, true),
                     n2(row.totalGP, true), `${row.pctGP.toFixed(2)}%`, verLabel
                 ].map(escCsv).join(','));
             } else {
                 lines.push([
                     row.dateDisplay, dateBasis, row.name, row.transactions.length,
+                    n2(row.cogs, true), n2(row.rawCost, true), n2(row.insurance, true), n2(row.freight, true),
                     n2(row.revenue, true), `${row.pctRevenue.toFixed(2)}%`,
-                    n2(row.cogs, true), row.rawPrice !== null ? n2(row.rawPrice, true) : '-',
-                    n2(row.rawCost, true), n2(row.insurance, true), n2(row.freight, true),
                     n2(row.totalGP, true), `${row.pctGP.toFixed(2)}%`, verLabel
                 ].map(escCsv).join(','));
             }
@@ -1657,7 +1654,7 @@ function App() {
                     e.stopPropagation();
                     setExpandedCogsRows(prev => ({ ...prev, [row.rowKey]: !prev[row.rowKey] }));
                 }}
-                title="Click to view Raw Price, Insurance & Freight"
+                title="Click to view Raw Cost, Insurance & Freight"
                 className="p-3 text-right whitespace-nowrap cursor-pointer select-none hover:bg-amber-50/80 transition align-top"
             >
                 <div className="inline-flex items-center justify-end gap-1.5 font-bold text-slate-800">
@@ -1666,10 +1663,6 @@ function App() {
                 </div>
                 {isCogsOpen && (
                     <div className="mt-2 p-2.5 rounded-xl bg-amber-50/95 border border-amber-200 text-left text-[11px] space-y-1 min-w-[180px] shadow-sm">
-                        <div className="flex justify-between gap-3">
-                            <span className="text-slate-500 font-semibold">Raw Price:</span>
-                            <span className="font-bold text-slate-800">{row.rawPrice === null ? '-' : `₹${n2(row.rawPrice, true)}/u`}</span>
-                        </div>
                         <div className="flex justify-between gap-3">
                             <span className="text-slate-500 font-semibold">Raw Cost:</span>
                             <span className="font-bold text-slate-800">₹{n2(row.rawCost, true)}</span>
@@ -3194,9 +3187,9 @@ function App() {
                                                                 { key: 'salePrice', label: 'Avg Sale Price (₹/unit)', numeric: true },
                                                                 { key: 'buyPrice', label: 'Avg Buy Price (₹/unit)', numeric: true }
                                                             ] : []),
+                                                            { key: 'cogs', label: 'COGS (₹)', numeric: true },
                                                             { key: 'revenue', label: 'Revenue (₹)', numeric: true },
                                                             { key: 'pctRevenue', label: '% Revenue', numeric: true },
-                                                            { key: 'cogs', label: 'COGS (₹)', numeric: true },
                                                             { key: 'totalGP', label: 'Total GP (₹)', numeric: true },
                                                             { key: 'pctGP', label: '% GP', numeric: true },
                                                             { key: 'verified', label: 'Verify', numeric: false }
@@ -3257,9 +3250,9 @@ function App() {
                                                                         <td className="p-2.5 text-right">{item ? n2(item.qty) : '-'}</td>
                                                                         <td className="p-2.5 text-right whitespace-nowrap">{item && item.rate !== null ? `₹${n2(item.rate, true)}` : '-'}</td>
                                                                         <td className="p-2.5 text-right whitespace-nowrap">{item && item.buyPrice !== null ? `₹${n2(item.buyPrice, true)}` : '-'}</td>
+                                                                        {isFirstRow && renderCogsCell(row, detailRows.length)}
                                                                         <td className="p-2.5 text-right whitespace-nowrap font-semibold text-slate-800">₹{n2(itemRev, true)}</td>
                                                                         <td className="p-2.5 text-right text-slate-600">{itemPctRev.toFixed(2)}%</td>
-                                                                        {isFirstRow && renderCogsCell(row, detailRows.length)}
                                                                         {isFirstRow && <td rowSpan={detailRows.length} className="p-2.5 text-right font-black text-emerald-700 whitespace-nowrap">₹{n2(row.totalGP, true)}</td>}
                                                                         {isFirstRow && <td rowSpan={detailRows.length} className="p-2.5 text-right"><span className={`px-2 py-1 rounded-full font-bold ${row.pctGP < 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>{row.pctGP.toFixed(2)}%</span></td>}
                                                                         {isFirstRow && renderVerifyCell(row, detailRows.length)}
@@ -3293,9 +3286,9 @@ function App() {
                                                                     <td className="p-2.5 text-right whitespace-nowrap">{row.salePrice === null ? '-' : `₹${n2(row.salePrice, true)}`}</td>
                                                                     <td className="p-2.5 text-right whitespace-nowrap">{row.buyPrice === null ? '-' : `₹${n2(row.buyPrice, true)}`}</td>
                                                                 </>}
+                                                                {renderCogsCell(row, 1)}
                                                                 {renderRevenueCell(row)}
                                                                 <td className="p-2.5 text-right">{row.pctRevenue.toFixed(2)}%</td>
-                                                                {renderCogsCell(row, 1)}
                                                                 <td className="p-2.5 text-right font-black text-emerald-700 whitespace-nowrap">₹{n2(row.totalGP, true)}</td>
                                                                 <td className="p-2.5 text-right"><span className={`px-2 py-1 rounded-full font-bold ${row.pctGP < 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>{row.pctGP.toFixed(2)}%</span></td>
                                                                 {renderVerifyCell(row, 1)}
@@ -3323,8 +3316,8 @@ function App() {
                                                                                         <th className="p-2 text-right whitespace-nowrap">Qty</th>
                                                                                         <th className="p-2 text-right whitespace-nowrap">Sale Price (₹/unit)</th>
                                                                                         <th className="p-2 text-right whitespace-nowrap">Buy Price (₹/unit)</th>
-                                                                                        <th className="p-2 text-right whitespace-nowrap">Revenue (₹)</th>
                                                                                         <th className="p-2 text-right whitespace-nowrap">COGS (₹)</th>
+                                                                                        <th className="p-2 text-right whitespace-nowrap">Revenue (₹)</th>
                                                                                         <th className="p-2 text-right whitespace-nowrap">GP (₹)</th>
                                                                                     </tr>
                                                                                 </thead>
@@ -3352,8 +3345,8 @@ function App() {
                                                                                                 <td className="p-2 text-right font-bold text-blue-700">{n2(tx.qty)}</td>
                                                                                                 <td className="p-2 text-right whitespace-nowrap">{tx.rate !== null ? `₹${n2(tx.rate, true)}` : '-'}</td>
                                                                                                 <td className="p-2 text-right whitespace-nowrap">{tx.buyPrice !== null ? `₹${n2(tx.buyPrice, true)}` : '-'}</td>
-                                                                                                <td className="p-2 text-right whitespace-nowrap font-semibold text-slate-800">₹{n2(tx.revenue, true)}</td>
                                                                                                 <td className="p-2 text-right whitespace-nowrap text-slate-600">₹{n2(tx.cogs, true)}</td>
+                                                                                                <td className="p-2 text-right whitespace-nowrap font-semibold text-slate-800">₹{n2(tx.revenue, true)}</td>
                                                                                                 <td className={`p-2 text-right whitespace-nowrap font-bold ${tx.profit < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>₹{n2(tx.profit, true)}</td>
                                                                                             </tr>
                                                                                         );
