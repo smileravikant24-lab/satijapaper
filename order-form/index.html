@@ -355,6 +355,14 @@ body{font-family:'DM Sans','Segoe UI',sans-serif;background:linear-gradient(170d
         <label class="lbl">Payment Days <span class="r">*</span></label>
         <input class="inp" id="pDays" type="number" min="1" placeholder="Number of days" oninput="onPaymentDaysInput()" onchange="onPaymentDaysChange()">
       </div>
+      <div class="fld of">
+        <label class="lbl">Warehouse <span class="r">*</span></label>
+        <select class="sel" id="warehouseSel">
+          <option value="">&#8212; Select Warehouse &#8212;</option>
+          <option value="Khera Kalan">Khera Kalan</option>
+          <option value="Mukherjee Nagar">Mukherjee Nagar</option>
+        </select>
+      </div>
       <div class="fld ef hd"><label class="lbl">Sales Person</label><select class="sel" id="sp2"><option value="">&#8212; Select &#8212;</option></select></div>
       <div class="fld ef hd"><label class="lbl">Client Type <span class="r">*</span></label><select class="sel" id="eCType" onchange="onEnquiryClientTypeChange()"><option value="">&#8212; Select &#8212;</option><option>New</option><option>Existing</option></select></div>
       <div class="fld ef hd"><label class="lbl">Client Source <span class="r">*</span></label>
@@ -1546,6 +1554,7 @@ function populateFormForModify(o){
   document.getElementById('oDate').value=o.orderDateISO||o.orderDate||'';
   document.getElementById('dDate').value=o.deliveryDateISO||o.deliveryDate||'';
   setSelectVal('cType',o.clientType||'');
+  setSelectVal('warehouseSel',o.warehouse||'');
 
   var pTermVal = (o.paymentTerms || '').toString().trim();
   if (pTermVal.toUpperCase().includes('CREDIT')) pTermVal = 'Credit Days';
@@ -1953,6 +1962,13 @@ async function sub(e){
       document.getElementById('pDays').focus();
       return;
     }
+    if(!document.getElementById('warehouseSel').value){
+      sMsg.className='sm er';
+      sMsg.textContent='Warehouse (Khera Kalan / Mukherjee Nagar) chunna zaroori hai!';
+      sMsg.classList.remove('hd');
+      document.getElementById('warehouseSel').focus();
+      return;
+    }
     if(!document.querySelector('input[name="tm"]:checked')){
       sMsg.className='sm er';
       sMsg.textContent='LBP ya FOR transport mode chunna zaroori hai!';
@@ -1988,6 +2004,7 @@ async function sub(e){
     d.orderDate=document.getElementById('oDate').value;
     d.deliveryDate=document.getElementById('dDate').value;
     d.clientType=document.getElementById('cType').value;
+    d.warehouse=document.getElementById('warehouseSel').value;
     d.paymentTerms=document.getElementById('pTerms').value;
     d.paymentDays=document.getElementById('pDays').value;
     d.creditDays=d.paymentTerms==='Credit Days'?(d.paymentDays||'0'):'0';
@@ -2044,6 +2061,7 @@ function showReview(d){
     rows.push(['Mobile No.',d.whatsapp,'Client Type',d.clientType||'—']);
     var payStr=d.paymentTerms==='Credit Days'?d.paymentDays+' Days Credit':(d.paymentTerms||'—');
     rows.push(['Payment Terms',payStr,'Delivery Date',fd(d.deliveryDate)]);
+    rows.push(['Warehouse',d.warehouse||'—','','']);
   }else{
     rows.push(['Firm Name','M/s. '+d.firmName,'GST No.',d.gstNo||'—']);
     rows.push(['Area',d.areaName,'Client Type',d.clientType||'—']);
@@ -2335,6 +2353,7 @@ function sr(d,driveUrl){
     h+='<div><div class="ll">Client Type</div><div class="vv">'+(d.clientType||'—')+'</div></div>';
     h+='<div><div class="ll">Payment Terms</div><div class="vv">'+(d.paymentTerms==='Credit Days'?d.paymentDays+' Days Credit':d.paymentTerms||'—')+'</div></div>';
     h+='<div><div class="ll">Delivery Date</div><div class="vv">'+fd(d.deliveryDate)+'</div></div>';
+    h+='<div><div class="ll">Warehouse</div><div class="vv">'+(d.warehouse||'—')+'</div></div>';
   }else{
     h+='<div><div class="ll">Firm Name</div><div class="vv">M/s. '+d.firmName+'</div></div>';
     h+='<div><div class="ll">GST No.</div><div class="vv">'+(d.gstNo||'—')+'</div></div>';
@@ -2458,6 +2477,7 @@ function generatePDFDoc(d){
     infoRows.push(['Mobile No:',d.whatsapp,'Client Type:',tp(d.clientType||'')]);
     var payStr=d.paymentTerms==='Credit Days'?d.paymentDays+' Days Credit':(d.paymentTerms||'—');
     infoRows.push(['Payment Terms:',payStr,'Delivery Date:',fd(d.deliveryDate)]);
+    infoRows.push(['Warehouse:',d.warehouse||'—']);
   }else{
     infoRows.push(['Firm Name:','M/s. '+d.firmName,'Date:',new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'})]);
     infoRows.push(['GST No:',d.gstNo||'—','Client Type:',tp(d.clientType||'')]);
