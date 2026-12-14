@@ -571,30 +571,19 @@ function getSalesEmail(name) {
   return map[key] || map[name.trim()] || '';
 }
 
-// Initial fallback list of products and their ream-per-box packing ratio from Sheet's Product Master
-const FALLBACK_PRODUCTS = [];
-
+// Products and Ream-Per-Box packing ratios come STRICTLY from WMS 2.0 -> ProductMaster (no fallback or guessed values)
 var IT = [];
 var packingMap = {};
 window._productData = [];
 window._productsLoaded = false;
 
 const DOUBLE_A_DISCOUNT_PRODUCTS=["DOUBLE A A4 70 GSM","DOUBLE A A4 75 GSM","DOUBLE A A4 80 GSM"];
-const DEFAULT_PACKING_RATIO=5;
 
 function applyProductMaster(productsList){
-  if(!productsList || !Array.isArray(productsList) || !productsList.length) return;
+  if(!productsList || !Array.isArray(productsList)) return;
   IT = [];
   packingMap = {};
   window._productData = productsList;
-
-  // Pre-seed packingMap with known FALLBACK_PRODUCTS
-  FALLBACK_PRODUCTS.forEach(function(fp){
-    if(fp && fp.name){
-      packingMap[fp.name] = fp.perBox;
-      packingMap[fp.name.toUpperCase()] = fp.perBox;
-    }
-  });
 
   productsList.forEach(function(p){
     if(!p) return;
@@ -617,12 +606,10 @@ function applyProductMaster(productsList){
     var exists = IT.some(function(n){ return n.toUpperCase() === upper; });
     if(!exists) IT.push(name);
 
-    // If server sent no ratio or generic 5 when product is known to be 10, use correct ratio
-    if(!perBox || (perBox === 5 && findPackingRatio(name) === 10)){
-      perBox = findPackingRatio(name);
+    if(perBox && perBox > 0){
+      packingMap[name] = perBox;
+      packingMap[upper] = perBox;
     }
-    packingMap[name] = perBox;
-    packingMap[upper] = perBox;
   });
   window._productsLoaded = true;
 }
@@ -634,23 +621,13 @@ function findPackingRatio(pName){
   var upper=trimmed.toUpperCase();
   if(packingMap.hasOwnProperty(upper))return packingMap[upper];
   for(var key in packingMap){if(key.toUpperCase()===upper)return packingMap[key];}
-  for(var f=0; f<FALLBACK_PRODUCTS.length; f++){
-    if(FALLBACK_PRODUCTS[f].name.toUpperCase()===upper)return FALLBACK_PRODUCTS[f].perBox;
-  }
-  if(upper.indexOf('REFLECTION')!==-1||upper.indexOf('SUPERPRINT')!==-1){
-    if(upper.indexOf('A3')!==-1||upper.indexOf('100 GSM')!==-1)return 5;
-    return 10;
-  }
-  if(upper.indexOf('A3')!==-1)return 5;
-  if(upper.indexOf('DOUBLE A')!==-1||upper.indexOf('PAPER ONE')!==-1||upper.indexOf('TARANG')!==-1||upper.indexOf('BILT')!==-1){
-    return upper.indexOf('100 GSM')!==-1?4:5;
-  }
-  if(upper.indexOf('A4')!==-1||upper.indexOf('FS')!==-1||upper.indexOf('COPIER')!==-1)return 10;
-  return DEFAULT_PACKING_RATIO;
+  return null;
 }
 function syncQty(el,type){
-  var row=el.closest('.pr'),pName=row.querySelector('.p-name').value,reamInp=row.querySelector('.q-ream'),boxInp=row.querySelector('.q-box'),perBox=findPackingRatio(pName)||DEFAULT_PACKING_RATIO;
-  if(!pName&&el.value!==''){showCustomAlert('Product Zaroori Hai','Pehle Product select karein!');el.value='';return;}
+  var row=el.closest('.pr'),pName=(row.querySelector('.p-name').value||'').trim(),reamInp=row.querySelector('.q-ream'),boxInp=row.querySelector('.q-box'),perBox=findPackingRatio(pName);
+  if(!pName&&el.value!==''){showCustomAlert('Product Zaroori Hai','Pehle WMS ProductMaster list se Product select karein!');el.value='';return;}
+  if(pName&&!isKnownProduct(pName)){showCustomAlert('Product List Me Nahi Hai','Product "'+escHtml(pName)+'" WMS ProductMaster me nahi mila.<br><br>Kripya sirf list me uplabdh product select karein.');el.value='';resetRowFields(reamInp,boxInp);return;}
+  if(pName&&!perBox){showCustomAlert('Packing Ratio Missing','WMS ProductMaster me "'+escHtml(pName)+'" ke liye Ream Per Box packing set nahi hai.');el.value='';resetRowFields(reamInp,boxInp);return;}
   if(type==='ream'){var rVal=parseInt(reamInp.value);if(rVal>0&&perBox){boxInp.value=(rVal/perBox).toFixed(2);boxInp.readOnly=true;boxInp.classList.add('disabled-bg');}else if(!reamInp.value){resetRowFields(reamInp,boxInp);}}
   else if(type==='box'){var bVal=parseFloat(boxInp.value);if(bVal>0&&perBox){reamInp.value=Math.round(bVal*perBox);reamInp.readOnly=true;reamInp.classList.add('disabled-bg');}else if(!boxInp.value){resetRowFields(reamInp,boxInp);}}
   ct();
@@ -1348,7 +1325,6 @@ function showProductDD(el){
   }
   var q=(el.value||'').trim().toLowerCase();
   var matches=q?names.filter(function(n){return n.toLowerCase().indexOf(q)!==-1;}):names;
-  matches=matches.slice(0,50);
   var html=matches.length
     ? matches.map(function(n){
         var ratio=findPackingRatio(n);
@@ -1374,9 +1350,15 @@ function hideProductDD(el){
     if(val){
       var upper=val.toUpperCase();
       var exact=IT.find(function(n){return n.toUpperCase()===upper;});
-      if(exact&&el.value!==exact){
-        el.value=exact;
+      if(exact){
+        if(el.value!==exact){
+          el.value=exact;
+          onProdChange(el);
+        }
+      } else if(window._productsLoaded){
+        el.value='';
         onProdChange(el);
+        showCustomAlert('Product List Me Nahi Hai','Product "'+escHtml(val)+'" WMS ProductMaster me nahi mila.<br><br><strong>Sirf WMS ProductMaster me maujood product hi select kiya ja sakta hai.</strong>');
       }
     }
   },150);
