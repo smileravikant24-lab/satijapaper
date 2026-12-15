@@ -25,7 +25,7 @@ const BUTTON_DEFS = [
   { key: 'videoAI',           cls: 'btn-video',  icon: _G.DRIVE,               label: 'Training Video AI' },
   { key: 'dashEmp',           cls: 'btn-dash',   icon: 'fas fa-gauge-high',    label: 'Emp Dashboard' },
   { key: 'dashPC',            cls: 'btn-dash',   icon: 'fas fa-gauge-high',    label: 'PC Dashboard' },
-  { key: 'gasForm',           cls: 'btn-gas',    icon: _G.GAS,                 label: 'Form' },
+  { key: 'gasForm',           cls: 'btn-gas',    icon: _G.GAS,                 label: 'Order Form' },
   { key: 'admin',             cls: 'btn-admin',  icon: _G.GAS,                 label: 'Admin Panel' },
   { key: 'gpDash',            cls: 'btn-gp',     icon: _G.GAS,                 label: 'GP Dashboard' },
   { key: 'stockDash',         cls: 'btn-stock',  icon: 'fas fa-gauge',         label: 'Dashboard' },
