@@ -151,20 +151,20 @@ export async function secureOpen(procName, linkType){
 
   if (item.urls?.[linkType]) {
     const u = typeof item.urls[linkType] === 'string' ? item.urls[linkType].trim() : '';
-    if (u) { openWithAuth(u); return; }
+    if (u) { recordRecentUsage(procName, linkType); openWithAuth(u); return; }
   }
   if (item.url) {
     const u = typeof item.url === 'string' ? item.url.trim() : '';
-    if (u) { openWithAuth(u); return; }
+    if (u) { recordRecentUsage(procName, linkType); openWithAuth(u); return; }
   }
 
 
   const directUrl = LINK_META[linkType]?.url;
-  if (directUrl) { openWithAuth(directUrl); return; }
+  if (directUrl) { recordRecentUsage(procName, linkType); openWithAuth(directUrl); return; }
 
   showToast('Opening...', 'info');
   const result = await resolveProcessUrl(procName, linkType);
-  if (result.ok) openWithAuth(result.url);
+  if (result.ok) { recordRecentUsage(procName, linkType); openWithAuth(result.url); }
   else           showToast(result.error, 'err');
 }
 
@@ -256,6 +256,86 @@ export function renderPinnedTray() {
   }).join('');
 }
 
+// ── User-Wise Recent / Frequently Used Engine ─────────────────────
+function getRecentUserKey() {
+  const raw = state.curUser?.email || state.curUser?.name || state.curUser?.id || 'guest';
+  return 'sp_recent_procs_' + String(raw).toLowerCase().trim().replace(/[^a-z0-9@._-]/g, '_');
+}
+
+export function getRecentProcs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(getRecentUserKey()) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch (_) { return []; }
+}
+
+export function recordRecentUsage(procName, linkType) {
+  if (!procName) return;
+  const key = getRecentUserKey();
+  const list = getRecentProcs();
+  const lt = linkType || '';
+  const idx = list.findIndex(e => e && e.name === procName && (e.linkType || '') === lt);
+  if (idx >= 0) {
+    list[idx].count = (Number(list[idx].count) || 1) + 1;
+    list[idx].lastUsed = Date.now();
+  } else {
+    list.push({ name: procName, linkType: lt, count: 1, lastUsed: Date.now() });
+  }
+  list.sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0) || (Number(b.lastUsed) || 0) - (Number(a.lastUsed) || 0));
+  try {
+    localStorage.setItem(key, JSON.stringify(list.slice(0, 12)));
+  } catch (_) {}
+  renderRecentTray();
+}
+
+export function removeRecentUsage(procName, linkType, ev) {
+  if (ev) ev.stopPropagation();
+  const lt = linkType || '';
+  const list = getRecentProcs().filter(e => !(e && e.name === procName && (e.linkType || '') === lt));
+  try {
+    localStorage.setItem(getRecentUserKey(), JSON.stringify(list));
+  } catch (_) {}
+  renderRecentTray();
+}
+
+export function renderRecentTray() {
+  const tray = document.getElementById('recentTray');
+  const box = document.getElementById('recentList');
+  if (!tray || !box) return;
+  const list = getRecentProcs()
+    .filter(e => {
+      if (!e || !e.name) return false;
+      const item = DB.find(d => d.name === e.name);
+      if (!item || !canAccessProc(state.curUser, item)) return false;
+      if (e.linkType && !canAccessLink(state.curUser, item.name, e.linkType)) return false;
+      return true;
+    })
+    .slice(0, 8);
+  if (!list.length) {
+    tray.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  tray.style.display = 'flex';
+  box.innerHTML = list.map(entry => {
+    const item = DB.find(d => d.name === entry.name);
+    const safeName = escapeHtml(entry.name);
+    const pn = entry.name.replace(/'/g, "\\'");
+    const primary = getPrimaryAction(item);
+    const lt = entry.linkType || primary?.linkType || Object.keys(item.links || {})[0] || '';
+    const ltSafe = lt.replace(/'/g, "\\'");
+    const linkLabel = LINK_META[lt]?.label || BUTTON_DEFS.find(b => b.key === lt)?.label;
+    const resolvedLabel = typeof linkLabel === 'function' ? linkLabel(item) : (linkLabel || lt);
+    const badge = resolvedLabel ? ` <span style="opacity:.65;font-size:10.5px">(${escapeHtml(resolvedLabel)})</span>` : '';
+    const cnt = Number(entry.count) || 1;
+    return `<div class="pinned-item-chip recent-item-chip" onclick="secureOpen('${pn}','${ltSafe}')" title="Open ${safeName}${resolvedLabel ? ' - ' + escapeHtml(resolvedLabel) : ''} (Opened ${cnt}x)">
+      <i class="fas fa-bolt" style="font-size:10px;color:#0ea5e9"></i>
+      <span>${safeName}${badge}</span>
+      <span class="pinned-remove-btn" onclick="removeRecentUsage('${pn}','${ltSafe}',event)" title="Remove from recent">&times;</span>
+    </div>`;
+  }).join('');
+}
+
 export function trackCardGlow(e, card) {
   const rect = card.getBoundingClientRect();
   const x = e.clientX - rect.left;
@@ -269,12 +349,15 @@ Object.assign(window, {
   togglePinProcess,
   trackCardGlow,
   renderPinnedTray,
+  renderRecentTray,
+  removeRecentUsage,
   secureOpen
 });
 
 /** Render a list of processes into #cardBox. */
 export async function renderCards(data){
   renderPinnedTray();
+  renderRecentTray();
   if (data.some(it => it.navTo === 'GodownAddress')) {
     try { await fetchGodownList(); } catch(e) { console.error('[Godown] Firestore read failed:', e); }
   }

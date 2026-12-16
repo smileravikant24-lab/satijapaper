@@ -168,6 +168,12 @@ export function getDashboardHTML() {
           <div class="pinned-label"><i class="fas fa-star" style="color:#f59e0b"></i> Pinned Shortcuts:</div>
           <div id="pinnedList" style="display:flex;gap:6px;flex-wrap:wrap"></div>
         </div>
+
+        <!-- Recent / Frequently Used Tray (User-wise) -->
+        <div class="pinned-tray recent-tray" id="recentTray" style="display:none">
+          <div class="pinned-label"><i class="fas fa-clock-rotate-left" style="color:#0ea5e9"></i> Recent / Frequent:</div>
+          <div id="recentList" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        </div>
       </div>
 
       <h2 class="page-title" id="pageHeader">All Processes</h2>
