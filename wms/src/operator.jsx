@@ -1365,17 +1365,9 @@ function App() {
                 <main className="flex-1 p-4 md:p-8 overflow-y-auto custom-scroll">
 
                     {/* ── STOCK VIEW (MUKHERJEE NAGAR) ── */}
-                    {activeTab === 'dashboard' && (() => {
-                        const mnItems = dashData.items.filter(item => ciEquals(item.warehouse, OPERATOR_WH));
-                        const mnTotal = mnItems.reduce((acc, curr) => acc + (parseFloat(curr.totalVal) || 0), 0);
-                        return (
+                    {activeTab === 'dashboard' && (
                         <div className="max-w-6xl mx-auto space-y-5 md:space-y-8">
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 md:gap-4">
-                                <div className="md:col-span-2 bg-gradient-to-br from-blue-600 to-blue-800 p-5 md:p-6 rounded-2xl text-white shadow-lg">
-                                    <p className="text-[10px] font-black uppercase tracking-widest opacity-75">Mukherjee Nagar Inventory Value</p>
-                                    <h2 className="text-2xl md:text-4xl font-black mt-1">₹{n2(mnTotal, true)}</h2>
-                                    <p className="text-[10px] opacity-70 mt-2">{mnItems.length} products in {OPERATOR_WH}</p>
-                                </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex flex-col justify-between">
                                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Today's Mukherjee Nagar Activity</p>
                                     <div className="grid grid-cols-3 md:flex gap-2 mt-3 flex-wrap">
@@ -1416,7 +1408,7 @@ function App() {
                                 <div className="scroll-top-table">
                                     <table className="w-full text-left text-sm font-bold uppercase">
                                         <thead className="bg-slate-50 text-[10px] font-black uppercase text-slate-400">
-                                            <tr><th className="p-4 pl-6">Mill & Product</th><th className="p-4 text-center">Stock</th><th className="p-4 text-center">Rate</th><th className="p-4 text-right pr-6">Value</th></tr>
+                                            <tr><th className="p-4 pl-6">Mill & Product</th><th className="p-4 text-center">Stock</th><th className="p-4 text-center pr-6">Rate</th></tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
                                             {tableData.length > 0 ? tableData.map((item, i) => {
@@ -1427,14 +1419,13 @@ function App() {
                                                     <tr key={i} className="hover:bg-blue-50/40 transition">
                                                         <td className="p-4 pl-6"><p className="text-[9px] text-slate-400 leading-none mb-0.5">{item.mill}</p><p className="text-slate-800 text-sm">{item.product}</p></td>
                                                         <td className="p-4 text-center text-blue-600 font-black text-base">{n2(item.qty)} <span className="text-[9px] opacity-40">{item.unit || 'REAM'}</span></td>
-                                                        <td className={`p-4 text-center font-black text-sm ${isFrozen ? 'text-sky-600' : 'text-emerald-600'}`}>
+                                                        <td className={`p-4 text-center font-black text-sm pr-6 ${isFrozen ? 'text-sky-600' : 'text-emerald-600'}`}>
                                                             {rowRate > 0 ? '₹' + n2(rowRate, true) : '-'}
                                                             {isFrozen && <span className="frozen-badge ml-1">LAST</span>}
                                                         </td>
-                                                        <td className="p-4 text-right font-black text-slate-700 pr-6 text-sm">₹{n2(item.totalVal, true)}</td>
                                                     </tr>
                                                 );
-                                            }) : (<tr><td colSpan="4" className="p-20 text-center font-black text-slate-300 italic tracking-widest text-xl">Warehouse Empty</td></tr>)}
+                                            }) : (<tr><td colSpan="3" className="p-20 text-center font-black text-slate-300 italic tracking-widest text-xl">Warehouse Empty</td></tr>)}
                                         </tbody>
                                     </table>
                                 </div>
@@ -1458,8 +1449,7 @@ function App() {
                                 </div>
                             )}
                         </div>
-                        );
-                    })()}
+                    )}
 
                     {/* ── STOCK IN / OUT / TRANSFER ── */}
                     {(activeTab === 'in' || activeTab === 'out' || activeTab === 'transfer') && (
