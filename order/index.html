@@ -1068,12 +1068,19 @@ function upsertFirmRecord(f){
     cdVal = overrides[norm].creditDays;
   }
 
-  var rec = { name: nameVal, gst: gstVal, creditDays: cdVal };
+  var areaVal = Array.isArray(f) ? (f[3] ? String(f[3]).trim() : '') : (f.areaName !== undefined ? String(f.areaName || '').trim() : (f.area !== undefined ? String(f.area || '').trim() : ''));
+  var mobVal = Array.isArray(f) ? (f[4] ? String(f[4]).trim() : '') : (f.mobileNo !== undefined ? String(f.mobileNo || '').trim() : (f.mobile !== undefined ? String(f.mobile || '').trim() : ''));
+  var custVal = Array.isArray(f) ? (f[5] ? String(f[5]).trim() : '') : (f.customerName !== undefined ? String(f.customerName || '').trim() : (f.customer !== undefined ? String(f.customer || '').trim() : ''));
+
+  var rec = { name: nameVal, gst: gstVal, creditDays: cdVal, areaName: areaVal, mobileNo: mobVal, customerName: custVal };
   window._firmData = window._firmData || [];
   var idx = window._firmData.findIndex(function(x){ return (x.name || '').trim().toLowerCase() === norm; });
   if(idx !== -1){
     if(!rec.gst && window._firmData[idx].gst) rec.gst = window._firmData[idx].gst;
     if(rec.creditDays === '' && window._firmData[idx].creditDays !== '') rec.creditDays = window._firmData[idx].creditDays;
+    if(!rec.areaName && window._firmData[idx].areaName) rec.areaName = window._firmData[idx].areaName;
+    if(!rec.mobileNo && window._firmData[idx].mobileNo) rec.mobileNo = window._firmData[idx].mobileNo;
+    if(!rec.customerName && window._firmData[idx].customerName) rec.customerName = window._firmData[idx].customerName;
     window._firmData[idx] = rec;
   } else {
     window._firmData.push(rec);
@@ -1451,6 +1458,16 @@ function autoFillGST(firmName){
     } else {
       badgeWrap.style.display='none';
     }
+
+    var areaEl=document.getElementById('areaName');
+    var wapEl=document.getElementById('wap');
+    var custEl=document.getElementById('custName');
+    if(areaEl && match.areaName) areaEl.value=match.areaName;
+    if(wapEl && match.mobileNo){
+      var cleanMob=String(match.mobileNo).replace(/[^0-9]/g,'').slice(-10);
+      if(cleanMob) wapEl.value=cleanMob;
+    }
+    if(custEl && match.customerName) custEl.value=match.customerName;
 
     var overrides=getFirmCreditOverrides();
     var hasOverride=overrides[val]!==undefined && overrides[val].creditDays!==undefined;
