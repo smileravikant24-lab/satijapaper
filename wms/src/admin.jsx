@@ -353,13 +353,13 @@ function App() {
 
     const [formData, setFormData] = useState({
         date: new Date().toISOString().split('T')[0], warehouse: '', toWarehouse: '',
-        mill: '', product: '', qty: '', price: '', billType: 'GST',
+        mill: '', product: '', qty: '', price: '', billType: 'B',
         salesPerson: '', partyName: '', padNo: '', billNo: '', netBillNo: '',
         discount: '0', freight: '0', freightRecovered: 'No',
         insurance: '0', cartage: '0', loading: '0'
     });
 
-    const isNetMode = formData.billType === 'NON-GST';
+    const isNetMode = formData.billType === 'N';
     const isConfigured = window.APPS_SCRIPT_URL && window.APPS_SCRIPT_URL !== "YOUR_APPS_SCRIPT_WEB_APP_URL_HERE";
 
     const loadSalesReport = (isAutomatic = false) => {
@@ -925,7 +925,7 @@ function App() {
 
     const saveNetRateToMaster = (mill, product, warehouse, netRate) => {
         if (typeof google === 'undefined') return;
-        const payload = { action: 'STOCK_IN', date: formData.date, warehouse: warehouse, billType: 'NON-GST', items: [{ mill, product, qty: 0, price: netRate, billType: 'NON-GST', unit: 'Ream' }] };
+        const payload = { action: 'STOCK_IN', date: formData.date, warehouse: warehouse, billType: 'N', items: [{ mill, product, qty: 0, price: netRate, billType: 'N', unit: 'Ream' }] };
         google.script.run
             .withSuccessHandler(() => {
                 Toast.fire({ icon: 'success', title: '✅ Net Rate Master me save ho gaya!' });
@@ -951,7 +951,7 @@ function App() {
         // Transfer: validate rate only
         if (activeTab === 'transfer') {
             if (!formData.price || Number(formData.price) <= 0) return Toast.fire({ icon: 'error', title: 'Transfer Rate zaroori hai!' });
-            const newItem = { ...formData, id: Date.now(), total: 0, billType: 'GST', rate: formData.price };
+            const newItem = { ...formData, id: Date.now(), total: 0, billType: 'B', rate: formData.price };
             setOrderItems([...orderItems, newItem]);
             setFormData({ ...formData, product: '', mill: '', price: '', qty: '' });
             setSearchQuery('');
@@ -969,7 +969,7 @@ function App() {
             });
         }
 
-        // NET mode (Stock Out NON-GST) - Check Net Cost Price
+        // NET mode (Stock Out N) - Check Net Cost Price
         if (isNetMode && activeTab === 'out') {
             const salePrice = enteredPrice;
             const existingCostPrice = Number(itemStats.avgNetRate) || 0;
@@ -1015,7 +1015,7 @@ function App() {
                     const costVal = Number(result.value);
                     saveNetRateToMaster(formData.mill, formData.product, formData.warehouse, costVal);
                     const total = (Number(formData.qty) || 0) * salePrice;
-                    const newItem = { ...formData, id: Date.now(), total, billType: 'NON-GST', rate: formData.price, costPrice: costVal };
+                    const newItem = { ...formData, id: Date.now(), total, billType: 'N', rate: formData.price, costPrice: costVal };
                     setOrderItems(prev => [...prev, newItem]);
                     setFormData({ ...formData, product: '', mill: '', price: '', qty: '', discount: '0', insurance: '0', cartage: '0', loading: '0' });
                     setSearchQuery('');
@@ -1030,7 +1030,7 @@ function App() {
         setOrderItems([...orderItems, newItem]);
         setFormData({ ...formData, product: '', mill: '', price: '', qty: '', discount: '0', insurance: '0', cartage: '0', loading: '0' });
         setSearchQuery('');
-        Toast.fire({ icon: 'success', title: newItem.billType === 'NON-GST' ? '🟡 Item Added' : '✅ Item Added' });
+        Toast.fire({ icon: 'success', title: newItem.billType === 'N' ? '🟡 Item Added' : '✅ Item Added' });
     };
 
     const removeItem = (id) => { setOrderItems(orderItems.filter(item => item.id !== id)); Toast.fire({ icon: 'info', title: 'Removed' }); };
@@ -1053,8 +1053,8 @@ function App() {
                 });
             }
 
-            // Net Mode (NON-GST Stock Out) - Verify Cost Price
-            if (action === 'STOCK_OUT' && itm.billType === 'NON-GST') {
+            // Net Mode (N Stock Out) - Verify Cost Price
+            if (action === 'STOCK_OUT' && itm.billType === 'N') {
                 const directCP = Number(itm.costPrice) || 0;
                 const masterProduct = dashData.items.find(i => ciEquals(i.warehouse, formData.warehouse) && ciEquals(i.product, itm.product) && millMatches(i.mill, itm.mill));
                 const masterCP = masterProduct ? (Number(masterProduct.avgNetRate) || 0) : 0;
@@ -1082,7 +1082,7 @@ function App() {
                 if (res.status === 'success') {
                     Toast.fire({ icon: 'success', title: res.message });
                     setOrderItems([]);
-                    setFormData({ ...formData, product: '', qty: '', price: '', padNo: '', billNo: '', netBillNo: '', freight: '0', discount: '0', billType: 'GST', insurance: '0', cartage: '0', loading: '0', toWarehouse: '' });
+                    setFormData({ ...formData, product: '', qty: '', price: '', padNo: '', billNo: '', netBillNo: '', freight: '0', discount: '0', billType: 'B', insurance: '0', cartage: '0', loading: '0', toWarehouse: '' });
                     setPartySearch(''); refreshData();
                 } else Toast.fire({ icon: 'error', title: res.message });
                 setBtn('saveTxn', false);
@@ -1811,7 +1811,7 @@ function App() {
         { id: 'productmaster', icon: '📦', label: 'Product Master', short: 'Catalog' },
     ];
 
-    const switchTab = (id) => { setActiveTab(id); setOrderItems([]); setFormData(prev => ({ ...prev, product: '', qty: '', price: '', warehouse: '', toWarehouse: '', mill: '', billType: 'GST', billNo: '', netBillNo: '', partyName: '', padNo: '', discount: '0', freight: '0', freightRecovered: 'No', insurance: '0', cartage: '0', loading: '0' })); setSearchQuery(''); setPartySearch(''); };
+    const switchTab = (id) => { setActiveTab(id); setOrderItems([]); setFormData(prev => ({ ...prev, product: '', qty: '', price: '', warehouse: '', toWarehouse: '', mill: '', billType: 'B', billNo: '', netBillNo: '', partyName: '', padNo: '', discount: '0', freight: '0', freightRecovered: 'No', insurance: '0', cartage: '0', loading: '0' })); setSearchQuery(''); setPartySearch(''); };
 
     autoRefreshCallback.current = () => {
         if (document.visibilityState !== 'visible' || transactionSubmitInFlight.current) return;
@@ -2031,9 +2031,9 @@ function App() {
                                     <span className="text-2xl">🟡</span>
                                     <div className="flex-1">
                                         <p className="text-[11px] font-black text-amber-800 uppercase tracking-widest">NET MODE ACTIVE</p>
-                                        <p className="text-[10px] text-amber-600 mt-0.5">Bill No. = <b>00</b> — NON-GST entry</p>
+                                        <p className="text-[10px] text-amber-600 mt-0.5">Bill No. = <b>00</b> — N entry</p>
                                     </div>
-                                    <button onClick={() => setFormData(prev => ({ ...prev, billType: 'GST', billNo: '', netBillNo: '', price: '' }))} className="px-4 py-2 bg-amber-200 hover:bg-amber-400 text-amber-900 rounded-xl text-[10px] font-black uppercase transition">✕ GST pe wapas</button>
+                                    <button onClick={() => setFormData(prev => ({ ...prev, billType: 'B', billNo: '', netBillNo: '', price: '' }))} className="px-4 py-2 bg-amber-200 hover:bg-amber-400 text-amber-900 rounded-xl text-[10px] font-black uppercase transition">✕ B pe wapas</button>
                                 </div>
                             )}
 
@@ -2092,7 +2092,7 @@ function App() {
                                             <label className="text-[10px] font-black uppercase ml-2 flex items-center gap-2"><span className="text-slate-400">Bill #</span>{isNetMode && <span className="text-amber-400 font-black animate-pulse">● NET MODE</span>}</label>
                                             <input type="text" className={`w-full p-4 rounded-xl font-bold border-none text-white transition-all duration-300 ${isNetMode ? 'bg-amber-600 ring-2 ring-amber-400' : 'bg-slate-800'}`}
                                                 value={formData.billNo}
-                                                onChange={e => { const val = e.target.value; const goNet = val.trim() === '00'; setFormData({ ...formData, billNo: val, billType: goNet ? 'NON-GST' : 'GST', price: '', netBillNo: goNet ? formData.netBillNo : '' }); }}
+                                                onChange={e => { const val = e.target.value; const goNet = val.trim() === '00'; setFormData({ ...formData, billNo: val, billType: goNet ? 'N' : 'B', price: '', netBillNo: goNet ? formData.netBillNo : '' }); }}
                                                 placeholder="Bill No." />
                                         </div>
                                         {isNetMode && (
@@ -2445,7 +2445,7 @@ function App() {
                                                                 <td key={j} className="p-3 whitespace-nowrap min-w-[100px]">
                                                                     {!hasField ? (<span className="text-slate-300">–</span>) : isEditing && key !== 'Date' ? (() => {
                                                                         if (['Warehouse', 'From', 'To'].includes(key)) return (<select className="w-full min-w-[140px] p-2 border-2 border-amber-300 rounded-lg font-bold text-[10px] bg-white" value={editValues[key] !== undefined ? editValues[key] : val} onChange={e => handleEditValueChange(key, e.target.value)}><option value="">-- Select --</option>{WAREHOUSES.map(w => <option key={w} value={w}>{w}</option>)}</select>);
-                                                                        if (key === 'Bill Type' || key === 'BillType') return (<select className="w-full min-w-[110px] p-2 border-2 border-amber-300 rounded-lg font-bold text-[10px] bg-white" value={editValues[key] !== undefined ? editValues[key] : val} onChange={e => handleEditValueChange(key, e.target.value)}><option value="GST">GST</option><option value="NON-GST">NON-GST</option></select>);
+                                                                        if (key === 'Bill Type' || key === 'BillType') return (<select className="w-full min-w-[110px] p-2 border-2 border-amber-300 rounded-lg font-bold text-[10px] bg-white" value={editValues[key] !== undefined ? editValues[key] : val} onChange={e => handleEditValueChange(key, e.target.value)}><option value="B">B</option><option value="N">N</option></select>);
                                                                         if (key === 'Sales Person') {
                                                                             const selectedPerson = editValues[key] !== undefined ? editValues[key] : val;
                                                                             const salesPersonOptions = [...new Set([selectedPerson, ...SALES_PERSONS].filter(Boolean))];
