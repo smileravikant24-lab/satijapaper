@@ -58,7 +58,7 @@ export function getDashboardHTML() {
       <span class="tab-count" id="cntAll">0</span>
     </button>
 
-    <div class="nav-group-title">Core Operations</div>
+    <div class="tab-sep"></div>
 
     <button class="tab-btn" id="navImport" title="Import & Procurement" onclick="filterCat('Import',this)">
       <i class="fas fa-ship"></i>
@@ -86,7 +86,7 @@ export function getDashboardHTML() {
       <span class="tab-count" id="cntPurchase">0</span>
     </button>
 
-    <div class="nav-group-title">Finance & Management</div>
+    <div class="tab-sep"></div>
 
     <button class="tab-btn" id="navAccounts" title="Accounts, GST & Tax" onclick="filterCat('Accounts',this)">
       <i class="fas fa-calculator"></i>
@@ -104,7 +104,7 @@ export function getDashboardHTML() {
       <span class="tab-count" id="cntSupport">0</span>
     </button>
 
-    <div class="nav-group-title">Enterprise Assets</div>
+    <div class="tab-sep"></div>
 
     <button class="tab-btn" id="navFamily" title="SP Family" onclick="filterCat('Family',this)">
       <i class="fas fa-folder-heart"></i>

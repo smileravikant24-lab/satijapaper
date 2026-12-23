@@ -33,15 +33,21 @@
 .actions .btn-aiqa { flex: 1 1 100%; max-width: 100%; }
 
 /* ── Tablet — narrower sidebar ───────────────────────────── */
-@media (max-width: 1080px) {
-  .tab-row { width: 185px !important; padding: 12px 8px 24px !important; }
-  .tab-btn { font-size: 12.5px !important; padding: 9px 11px !important; }
-  .top-brand-name { font-size: 15px !important; }
-  .top-brand-logo { width: 40px !important; height: 40px !important; }
-  .top-nav { height: 58px !important; }
+@media (max-width: 1180px) {
+  .top-status-pill { display: none !important; }
 }
 
-/* ── Mobile — horizontal top tab row ────────────────────── */
+@media (max-width: 1080px) {
+  .tab-row { width: 210px !important; padding: 12px 10px 24px !important; }
+  .tab-btn { font-size: 12px !important; padding: 8px 10px !important; }
+  .top-brand-name { font-size: 15px !important; }
+  .top-brand-logo { width: 38px !important; height: 38px !important; }
+  .top-nav { height: 58px !important; gap: 12px !important; }
+  .search-k-badge { display: none !important; }
+  .top-search-input { padding: 8px 14px 8px 36px !important; }
+}
+
+/* ── Mobile — clean horizontal pill bar & cards ──────────── */
 @media (max-width: 768px) {
 
   /* Stack layout: nav below top bar */
@@ -56,74 +62,142 @@
     overflow: hidden !important;
   }
 
-  /* ── TOP NAV (compact) ─────────────────────────────────── */
+  /* ── TOP NAV (clean, uncluttered) ──────────────────────── */
   .top-nav {
-    height: 54px !important;
-    padding: 0 14px !important;
-    gap: 10px !important;
+    height: 56px !important;
+    padding: 0 12px !important;
+    gap: 8px !important;
   }
-  .top-brand-logo { width: 36px !important; height: 36px !important; }
-  .top-brand-name { display: none; }
-  .top-uinfo { display: none; }
-  .top-avatar { width: 34px !important; height: 34px !important; font-size: 13px !important; }
-  /* Search bar — always visible, fills available space */
+  .top-brand-logo { width: 34px !important; height: 34px !important; border-radius: 10px !important; }
+  .top-brand-name { display: none !important; }
+  .top-status-pill { display: none !important; }
+  .search-k-badge { display: none !important; }
+  .top-uinfo { display: none !important; }
+  .top-actions { gap: 6px !important; }
+  .top-theme-btn { width: 34px !important; height: 34px !important; border-radius: 9px !important; }
+  .top-user {
+    padding: 2px 2px 2px 3px !important;
+    gap: 4px !important;
+    border-radius: 10px !important;
+  }
+  .top-avatar { width: 30px !important; height: 30px !important; font-size: 12px !important; border-radius: 8px !important; }
+  .top-logout { padding: 6px 7px !important; font-size: 13px !important; }
+
+  /* Search bar — always readable, full available space */
   .top-search {
     flex: 1 !important;
     max-width: none !important;
     min-width: 0 !important;
     margin: 0 !important;
   }
+  .top-search-icon { left: 11px !important; font-size: 12.5px !important; }
+  .top-search-input {
+    padding: 8px 12px 8px 32px !important;
+    font-size: 13px !important;
+    border-radius: 10px !important;
+  }
 
-  /* ── HORIZONTAL TAB ROW ────────────────────────────────── */
+  /* ── HORIZONTAL CATEGORY PILL BAR ──────────────────────── */
   .tab-row {
-    width: auto !important;
+    width: 100% !important;
     flex-direction: row !important;
     align-items: center !important;
     justify-content: flex-start !important;
-    gap: 2px !important;
-    padding: 0 10px !important;
-    height: 50px !important;
-    min-height: 50px !important;
-    background: var(--bg) !important;
+    gap: 6px !important;
+    padding: 8px 12px !important;
+    height: auto !important;
+    min-height: 48px !important;
+    background: var(--bg-card) !important;
     border-right: none !important;
     border-bottom: 1px solid var(--border) !important;
-    box-shadow: none !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
     overflow-x: auto !important;
     overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    scroll-snap-type: x proximity;
     scrollbar-width: none !important;
     flex-shrink: 0 !important;
     transform: none !important;
   }
   .tab-row::-webkit-scrollbar { display: none; }
 
+  /* Hide section labels & dividers completely on mobile */
+  .nav-group-title,
   .tab-sep {
-    width: 1px !important; height: 16px !important;
-    margin: 0 3px !important;
+    display: none !important;
   }
 
-  /* Tab buttons — compact horizontal chips */
+  /* Tab buttons — clean swipeable pills */
   .tab-btn {
     width: auto !important;
-    padding: 7px 11px !important;
+    padding: 7px 12px !important;
+    border-radius: 999px !important;
     font-size: 12px !important;
     gap: 6px !important;
     justify-content: center !important;
+    scroll-snap-align: start;
     transform: none !important;
+    margin-left: 0 !important;
   }
   .tab-btn:hover { transform: none !important; }
-  .tab-btn i { font-size: 13px !important; width: auto !important; }
-  .tab-btn .tab-count { margin-left: 0 !important; }
+  .tab-btn i { font-size: 12.5px !important; width: auto !important; }
+  .tab-btn .tab-label { overflow: visible !important; text-overflow: unset !important; }
+  .tab-btn .tab-count { margin-left: 2px !important; padding: 1px 6px !important; min-width: 18px !important; }
 
   /* ── Main content ─────────────────────────────────────── */
-  .main-content { flex: 1 !important; overflow-y: auto !important; }
-  .content { padding: 14px 14px 60px !important; }
+  .main-content { flex: 1 !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch; }
+  .content { padding: 12px 12px 68px !important; }
   .page-title { font-size: 16px !important; margin-bottom: 12px !important; }
 
+  /* ── Compact Exec Hero & swipeable Recent/Pinned trays ── */
+  .exec-hero {
+    padding: 14px 14px !important;
+    gap: 10px !important;
+    margin-bottom: 14px !important;
+    border-radius: 14px !important;
+  }
+  .exec-greeting h2 { font-size: 15.5px !important; gap: 6px !important; flex-wrap: wrap; }
+  .exec-time-chip { font-size: 10.5px !important; padding: 3px 9px !important; }
+  .pinned-tray {
+    padding-top: 10px !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 6px !important;
+  }
+  .pinned-tray > div:last-child {
+    width: 100% !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .pinned-tray > div:last-child::-webkit-scrollbar { display: none; }
+  .pinned-item-chip { white-space: nowrap !important; flex-shrink: 0 !important; padding: 5px 10px !important; }
+
   /* ── Cards ────────────────────────────────────────────── */
-  .grid { grid-template-columns: 1fr !important; gap: 12px !important; }
-  .card { width: 100% !important; }
-  .roles-grid { grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .actions .btn { min-width: 66px; font-size: 10.5px !important; padding: 6px 8px !important; }
+  .grid { grid-template-columns: 1fr !important; gap: 11px !important; }
+  .card { width: 100% !important; border-radius: 14px !important; }
+  .card:hover { transform: none !important; }
+  .card-inner { padding: 14px 14px 13px !important; gap: 10px !important; }
+  .card-divider { margin: 0 -14px !important; }
+  .card-title { font-size: 14px !important; }
+  .roles-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .actions { gap: 7px !important; }
+  .actions .btn {
+    min-width: 72px;
+    min-height: 36px;
+    font-size: 11.5px !important;
+    padding: 7px 10px !important;
+    border-radius: 10px !important;
+  }
+
+  /* ── Command Palette on mobile ────────────────────────── */
+  .cmd-backdrop { padding-top: 18px !important; align-items: flex-start !important; }
+  .cmd-box { width: 96vw !important; max-height: 86dvh !important; border-radius: 16px !important; }
+  .cmd-filters { flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .cmd-filters::-webkit-scrollbar { display: none; }
+  .cmd-footer { display: none !important; }
 
   /* ── Products / Bank / DA ─────────────────────────────── */
   .da-folder-tile { width: 100%; }
@@ -131,7 +205,7 @@
   .prod-brand-img-wrap { width: 100% !important; height: 140px !important; }
   .prod-variants-grid { grid-template-columns: 1fr 1fr !important; }
   .prod-share-wrap { justify-content: flex-start; }
-  .tbl-wrap { overflow-x: auto; }
+  .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
   /* ── Modal (full screen on mobile) ───────────────────── */
   .modal-box {
@@ -141,8 +215,8 @@
   }
 }
 
-@media (max-width: 400px) {
-  .roles-grid { grid-template-columns: 1fr !important; gap: 3px; }
+@media (max-width: 420px) {
+  .roles-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 5px; }
   .prod-variants-grid { grid-template-columns: 1fr !important; }
-  .tab-btn { padding: 6px 8px !important; font-size: 11.5px !important; }
+  .tab-btn { padding: 6px 10px !important; font-size: 11.5px !important; }
 }

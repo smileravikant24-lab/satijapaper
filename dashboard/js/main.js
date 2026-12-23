@@ -56,7 +56,7 @@ onAuth(async fbUser => {
     const profile = await fetchOrCreateProfile(fbUser);
     clearFailuresOnSuccess();
     // Dynamically load the dashboard application ONLY after login & authorization are verified!
-    const { startDashboard } = await import('./app.js?v=20261205_sess1');
+    const { startDashboard } = await import('./app.js?v=20261223_ui1');
     startDashboard(profile);
   } catch (err) {
     console.error('Authorization denied:', err);

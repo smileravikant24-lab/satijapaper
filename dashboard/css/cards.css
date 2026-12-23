@@ -35,7 +35,7 @@
 }
 .card:hover::after{ opacity: 1; }
 .card:hover{
-  transform: translateY(-4px);
+  transform: translateY(-3px);
   box-shadow: var(--shadow-m);
   border-color: var(--border-2);
 }

@@ -18,7 +18,7 @@ import { fetchGodownList, getGodownList } from './services/godown.service.js';
 import { BANK_QR }                        from './bank-qr.js';
 import { renderSalesDashboard, sdashSetView } from './ui/sales.view.js?v=20261121_fix1';
 import { getConfigUrl } from './services/config.service.js';
-import { mountDashboardLayout, openImgLightbox, closeImgLightbox } from './ui/layout.template.js?v=20261204_sec1';
+import { mountDashboardLayout, openImgLightbox, closeImgLightbox } from './ui/layout.template.js?v=20261223_ui1';
 
 const _origFilterCat = filterCat;
 const _origRunFilter = runFilter;
@@ -590,13 +590,13 @@ function _forceLocalCounts() {
 
 function _loadDashboardCSS() {
   const styles = [
-    'css/sidebar.css?v=20261121_fix1',
-    'css/cards.css?v=20261121_fix1',
+    'css/sidebar.css?v=20261223_ui1',
+    'css/cards.css?v=20261223_ui1',
     'css/admin.css?v=20261121_fix1',
     'css/modal.css?v=20261121_fix1',
     'css/products.css?v=20261121_fix1',
     'css/salary.css?v=20261121_fix1',
-    'css/responsive-patch.css?v=20261121_fix1',
+    'css/responsive-patch.css?v=20261223_ui1',
     'css/dispatch-patch.css?v=20261121_fix1',
     'css/sales.css?v=20261121_fix1'
   ];

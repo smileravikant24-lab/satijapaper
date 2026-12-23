@@ -107,9 +107,25 @@
 }
 
 @media (max-width: 640px) {
-  .cp-banner { flex-direction: column; align-items: flex-start; }
-  .cp-btn span { display: none; }
-  .cp-btn { padding: 8px 11px; }
+  .cp-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px 16px;
+    gap: 12px;
+    margin-bottom: 14px;
+    border-radius: 14px;
+  }
+  .cp-banner-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    width: 100%;
+  }
+  .cp-btn {
+    padding: 8px 10px;
+    font-size: 11.5px;
+    justify-content: center;
+  }
 }
 /* ─────────────────────────────────────────────────────────────────────────── */
 
