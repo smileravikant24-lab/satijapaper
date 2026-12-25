@@ -18,8 +18,11 @@ export const DB = [
    pc:"Ms. Richa",solver:"Mr. Pranav/Mr. Mukesh",exec:"Ms. Pooja",links:{fms:1,form:1,aiqa:1}},
   {cat:"Sales",name:"CRM Pending Payment",
    pc:"Ms. Richa",solver:"Mr. Pranav/Mr. Mukesh",exec:"Ms. Pooja",
-   urls:{dash:"https://satijapaper.com/crm-pending-payment/"},
-   links:{dash:1}},
+   urls:{
+     dash:"https://satijapaper.com/crm-pending-payment/",
+     dashOld:"https://smileravikant24-lab.github.io/crm_old_dashboard/"
+   },
+   links:{dash:1,dashOld:1}},
   {cat:"Sales",name:"Price List",
    pc:"Ms. Richa",solver:"Mr. Pranav",exec:"Mr. Mukesh",links:{sheet:1,aiqa:1}},
   {cat:"Sales",name:"Next Week/ Day Marketing Plan",
@@ -230,6 +233,7 @@ export const LINK_META = {
   gpDash:    {label:'GP Dashboard',   icon:'fas fa-chart-column',     cls:'btn-gp'},
   stockDash: {label:'Stock Dashboard',icon:'fas fa-boxes-stacking',   cls:'btn-stock'},
   dash:      {label:'Dashboard',      icon:'fas fa-chart-line',       cls:'btn-dash'},
+  dashOld:   {label:'Old Dashboard',  icon:'fas fa-clock-rotate-left',cls:'btn-dash'},
   o2dManager:{label:'Manager',        icon:'fas fa-truck-fast',       cls:'btn-dash'},
   o2dPooja:  {label:'Pooja',          icon:'fas fa-truck-fast',       cls:'btn-dash'},
   o2dPawan:  {label:'Pawan',          icon:'fas fa-truck-fast',       cls:'btn-dash'},

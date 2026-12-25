@@ -1,8 +1,8 @@
 import { $ }              from './dom.js';
 import { state }          from '../state.js';
-import { DB, NAV_TABS, PRODUCTS }   from '../data.js?v=20261205_dac1';
+import { DB, NAV_TABS, PRODUCTS }   from '../data.js?v=20261225_crmold1';
 import { canAccessProc }  from './access.js';
-import { renderFiltered } from './cards.view.js?v=20261205_dac1';
+import { renderFiltered } from './cards.view.js?v=20261225_crmold1';
 
 export function updateCounts(){
   const isAdmin = state.curUser?.role === 'Admin';

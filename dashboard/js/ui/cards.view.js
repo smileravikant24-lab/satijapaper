@@ -1,6 +1,6 @@
 import { $, escapeHtml, showToast } from './dom.js';
 import { state }                    from '../state.js';
-import { DB, LINK_META }             from '../data.js?v=20261205_dac1';
+import { DB, LINK_META }             from '../data.js?v=20261225_crmold1';
 import { canAccessProc, canAccessLink } from './access.js';
 import { resolveProcessUrl }        from '../services/process.service.js';
 import { fetchGodownList, getGodownList } from '../services/godown.service.js';
@@ -30,6 +30,7 @@ const BUTTON_DEFS = [
   { key: 'gpDash',            cls: 'btn-gp',     icon: _G.GAS,                 label: 'GP Dashboard' },
   { key: 'stockDash',         cls: 'btn-stock',  icon: 'fas fa-gauge',         label: 'Dashboard' },
   { key: 'dash',              cls: 'btn-dash',   icon: 'fas fa-chart-line',    label: 'Dashboard' },
+  { key: 'dashOld',           cls: 'btn-dash',   icon: 'fas fa-clock-rotate-left', label: 'Old Dashboard' },
   { key: 'folder',            cls: 'btn-folder', icon: _G.DRIVE,               label: 'View Folder' },
   { key: 'calc',              cls: 'btn-dash',   icon: 'fas fa-calculator',    label: 'Profit Calculator' },
   { key: 'terms',             cls: 'btn-form',   icon: _G.DRIVE,               label: 'T&amp;C' },
