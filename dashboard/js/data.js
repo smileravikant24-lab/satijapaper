@@ -20,7 +20,7 @@ export const DB = [
    pc:"Ms. Richa",solver:"Mr. Pranav/Mr. Mukesh",exec:"Ms. Pooja",
    urls:{
      dash:"https://satijapaper.com/crm-pending-payment/",
-     dashOld:"https://smileravikant24-lab.github.io/crm_old_dashboard/"
+     dashOld:"https://satijapaper.com/crm_old_dashboard/"
    },
    links:{dash:1,dashOld:1}},
   {cat:"Sales",name:"Price List",
