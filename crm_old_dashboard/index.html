@@ -308,7 +308,7 @@ footer button{background:none;border:0;padding:0;color:var(--brand-deep);text-de
    SETUP — fill this in once and the dashboard never asks again.
    Paste the Apps Script Web App URL that ends with /exec.
    ================================================================ */
-const API_URL = "https://script.google.com/macros/s/AKfycbwChxAgcq4_27Yob_kqaPARm-0XSFillNr7mIs3GhZ_fnCuXBsLxtF9eZSnyIWRrqt_/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzaPHcTfCuF1lCnNENfRMRUlOaAMwI9sMFai5qMrN9SlIrbxPskbZ5JmNgjHwRgA58-WQ/exec";
 
 /* The passcode is NOT stored in this file. It is typed once per browser
    and kept locally, then turned into a daily token before every request. */
@@ -542,15 +542,49 @@ async function load() {
   catch (e) { return renderGate('Could not build the access token in this browser.'); }
 
   const url = API_URL + (API_URL.includes('?') ? '&' : '?') + 'token=' + token + '&v=' + Date.now();
-  fetch(url).then(r => r.json()).then(handle).catch(() => jsonp(url));
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ac ? setTimeout(() => ac.abort(), 25000) : null;
+  fetch(url, ac ? { signal: ac.signal } : undefined)
+    .then(r => r.json())
+    .then(d => { if (timer) clearTimeout(timer); handle(d); })
+    .catch(err => {
+      if (timer) clearTimeout(timer);
+      if (err && err.name === 'AbortError') {
+        renderError('Request timed out after 25 seconds. The Google Sheet may be busy — please click Refresh to try again.');
+        return;
+      }
+      jsonp(url);
+    });
 }
 
 function jsonp(url) {
   const cb = '__satija_' + Date.now();
-  window[cb] = d => { delete window[cb]; s.remove(); handle(d); };
+  let done = false;
+  const timer = setTimeout(() => {
+    if (done) return;
+    done = true;
+    delete window[cb];
+    if (s.parentNode) s.remove();
+    renderError('Request timed out after 25 seconds. The Google Sheet may be busy — please click Refresh to try again.');
+  }, 25000);
+  window[cb] = d => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    delete window[cb];
+    if (s.parentNode) s.remove();
+    handle(d);
+  };
   const s = document.createElement('script');
   s.src = url + '&callback=' + cb;
-  s.onerror = () => renderError('Could not reach the Apps Script web app. Check that the deployment access is set to "Anyone".');
+  s.onerror = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    delete window[cb];
+    if (s.parentNode) s.remove();
+    renderError('Could not reach the Apps Script web app. Check that the deployment access is set to "Anyone".');
+  };
   document.body.appendChild(s);
 }
 
