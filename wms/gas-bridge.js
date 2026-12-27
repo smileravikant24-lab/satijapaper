@@ -35,6 +35,7 @@
         "getPartiesFromSheet",
         "getTallyStockReport",
         "getDailyStockLedger",
+        "getPurchaseOrders",
         "initUnifiedProductMaster"
     ]);
     const D1_POST_ACTIONS = new Set([

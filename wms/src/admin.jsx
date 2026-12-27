@@ -400,18 +400,21 @@ function App() {
                     return Promise.resolve(cachedOrders);
                 }
             }
-            return fetch(PURCHASE_ORDERS_API_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'getOrders' })
-            })
-                .then(r => r.json())
-                .then(data => {
-                    const orders = Array.isArray(data && data.orders) ? data.orders : [];
-                    if (cache && orders.length) cache.set('purchaseOrdersTruck', orders);
-                    return orders;
-                })
-                .catch(() => (cache && cache.get('purchaseOrdersTruck')) || []);
+            return new Promise(resolve => {
+                google.script.run
+                    .withSuccessHandler(res => {
+                        try {
+                            const data = typeof res === 'string' ? JSON.parse(res) : res;
+                            const orders = Array.isArray(data && data.orders) ? data.orders : [];
+                            if (cache && orders.length) cache.set('purchaseOrdersTruck', orders);
+                            resolve(orders);
+                        } catch (_) {
+                            resolve((cache && cache.get('purchaseOrdersTruck')) || []);
+                        }
+                    })
+                    .withFailureHandler(() => resolve((cache && cache.get('purchaseOrdersTruck')) || []))
+                    .getPurchaseOrders();
+            });
         };
 
         Promise.all([
