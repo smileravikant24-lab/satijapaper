@@ -1,16 +1,53 @@
 /**
- * Shared Satija Paper WMS Google Apps Script Bridge + Local Cache + Dedup.
- * Eliminates duplicated bridge code across index.html and operator.html
- * and provides instant 0ms hydration + in-flight GET deduplication.
+ * Shared Satija Paper WMS API Bridge — Cloudflare D1 (Primary) + Apps Script Fallback.
+ *
+ * Security:
+ *   - Every request to `https://wms-api.satijapaper.com` attaches the signed-in user's
+ *     cryptographic Firebase ID Token (`Authorization: Bearer <idToken>`).
+ *   - Same-origin (`satijapaper.com`) reads the existing Firebase Auth session from
+ *     `satijapaper.com/dashboard/` silently — ZERO extra login screen.
+ *   - Instant rollback: set `USE_CLOUDFLARE_D1 = false` to revert to Google Apps Script.
  */
 (function () {
+    const USE_CLOUDFLARE_D1 = true;
+    const D1_API_URL = "https://wms-api.satijapaper.com";
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzlacDY0a57_q_bnch1hLZRVIMX3l6-mcjwykdjes0dxLpmuWUcCOlZa-xGKwHm-mij/exec";
-    const CACHE_PREFIX = "sp_wms_cache_v4:";
+    const FIREBASE_CONFIG = {
+        apiKey: "AIzaSyBxt4HtZm03WQzQD7mMNOyIQr-KxAHBaO8",
+        authDomain: "sp-dashboard-1e9c8.firebaseapp.com",
+        projectId: "sp-dashboard-1e9c8",
+        storageBucket: "sp-dashboard-1e9c8.firebasestorage.app",
+        messagingSenderId: "347959572660",
+        appId: "1:347959572660:web:72c16e7289d63bcaff3fe1"
+    };
+
+    const CACHE_PREFIX = USE_CLOUDFLARE_D1 ? "sp_wms_cache_d1_v1:" : "sp_wms_cache_v4:";
     const DATA_CACHE_KEYS = ["getDashboardData", "getProductMasterList", "getPartyList", "salesReportData"];
 
-    window.APPS_SCRIPT_URL = APPS_SCRIPT_URL;
+    const D1_GET_ACTIONS = new Set([
+        "getDashboardData",
+        "getProductMasterList",
+        "getPartyList",
+        "getTodayLog",
+        "getLogsByDateRange",
+        "searchRecords",
+        "getProductsFromSheet",
+        "getPartiesFromSheet",
+        "getTallyStockReport",
+        "getDailyStockLedger"
+    ]);
+    const D1_POST_ACTIONS = new Set([
+        "processData",
+        "updateRecord",
+        "deleteRecord",
+        "saveProductMasterItem",
+        "rebuildAllMaster"
+    ]);
 
-    // Lightweight UI shortcut guard (no CPU-heavy debugger polling intervals)
+    window.APPS_SCRIPT_URL = USE_CLOUDFLARE_D1 ? D1_API_URL : APPS_SCRIPT_URL;
+    window.WMS_BACKEND = USE_CLOUDFLARE_D1 ? "cloudflare-d1" : "google-apps-script";
+
+    // Lightweight UI shortcut guard
     document.addEventListener("contextmenu", function (e) {
         e.preventDefault();
         return false;
@@ -50,9 +87,7 @@
         set(key, value) {
             try {
                 localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ t: Date.now(), v: value }));
-            } catch (_) {
-                // Ignore quota/private-mode storage errors
-            }
+            } catch (_) {}
         },
         isFresh(key, maxAgeMs) {
             try {
@@ -71,51 +106,100 @@
         }
     };
 
+    // Silent Firebase Auth token loader (reuses `satijapaper.com/dashboard/` session)
+    let _fbAuthPromise = null;
+    async function getFirebaseIdToken() {
+        if (!_fbAuthPromise) {
+            _fbAuthPromise = (async function () {
+                const appMod = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js");
+                const authMod = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
+                const existing = appMod.getApps && appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(FIREBASE_CONFIG);
+                const auth = authMod.getAuth(existing);
+                if (typeof auth.authStateReady === "function") {
+                    await auth.authStateReady();
+                } else {
+                    await new Promise(function (resolve) {
+                        const unsub = authMod.onAuthStateChanged(auth, function () {
+                            try { unsub(); } catch (_) {}
+                            resolve();
+                        });
+                        setTimeout(resolve, 4000);
+                    });
+                }
+                return auth;
+            })().catch(function (err) {
+                _fbAuthPromise = null;
+                throw err;
+            });
+        }
+        const auth = await _fbAuthPromise;
+        const user = auth.currentUser;
+        if (!user) {
+            throw new Error("Please sign in from satijapaper.com/dashboard/ first.");
+        }
+        return user.getIdToken();
+    }
+
     const inFlightGets = new Map();
     const CACHEABLE_READS = new Set(["getDashboardData", "getProductMasterList", "getPartyList"]);
 
-    async function postGas(payload) {
-        const response = await fetch(APPS_SCRIPT_URL, {
+    async function postApi(baseUrl, payload, useAuth) {
+        const headers = { "Content-Type": useAuth ? "application/json" : "text/plain;charset=utf-8" };
+        if (useAuth) {
+            const token = await getFirebaseIdToken();
+            headers["Authorization"] = "Bearer " + token;
+        }
+        const response = await fetch(baseUrl, {
             method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" }, // avoids CORS preflight
+            headers: headers,
             body: JSON.stringify(payload)
         });
+        if (useAuth && response.status === 401) {
+            throw new Error("Session expired. Please reopen WMS from satijapaper.com/dashboard/.");
+        }
         const json = await response.json();
         window.__wmsCache.invalidateAll();
         return json;
     }
 
     async function executeGasCall(funcName, args) {
+        const isD1Post = USE_CLOUDFLARE_D1 && D1_POST_ACTIONS.has(funcName);
+        const isD1Get = USE_CLOUDFLARE_D1 && D1_GET_ACTIONS.has(funcName);
+
         if (funcName === "processData") {
             const rawPayload = args[0];
             const payload = typeof rawPayload === "string" ? JSON.parse(rawPayload) : rawPayload;
-            return postGas(payload);
+            return postApi(isD1Post ? D1_API_URL : APPS_SCRIPT_URL, payload, isD1Post);
         }
 
         if (funcName === "updateRecord") {
             const [sheetName, rowNumber, updatedValues] = args;
-            return postGas({
+            return postApi(isD1Post ? D1_API_URL : APPS_SCRIPT_URL, {
                 action: "updateRecord",
                 sheetName: sheetName,
                 rowNumber: rowNumber,
                 updatedValues: typeof updatedValues === "string" ? JSON.parse(updatedValues) : updatedValues
-            });
+            }, isD1Post);
         }
 
         if (funcName === "deleteRecord") {
             const [sheetName, rowNumber] = args;
-            return postGas({
+            return postApi(isD1Post ? D1_API_URL : APPS_SCRIPT_URL, {
                 action: "deleteRecord",
                 sheetName: sheetName,
                 rowNumber: rowNumber
-            });
+            }, isD1Post);
         }
 
         if (funcName === "saveProductMasterItem") {
-            return postGas({
+            return postApi(isD1Post ? D1_API_URL : APPS_SCRIPT_URL, {
                 action: "saveProductMasterItem",
                 item: args[0]
-            });
+            }, isD1Post);
+        }
+
+        if (funcName === "rebuildAllMaster" && isD1Post) {
+            return postApi(D1_API_URL, { action: "rebuildAllMaster" }, true);
         }
 
         // Read actions: GET requests with in-flight deduplication
@@ -148,7 +232,8 @@
             params.append("product", args[4] || "");
         }
 
-        const url = APPS_SCRIPT_URL + (APPS_SCRIPT_URL.includes("?") ? "&" : "?") + params.toString();
+        const baseUrl = isD1Get ? D1_API_URL : APPS_SCRIPT_URL;
+        const url = baseUrl + (baseUrl.includes("?") ? "&" : "?") + params.toString();
 
         if (inFlightGets.has(url)) {
             return inFlightGets.get(url);
@@ -156,7 +241,15 @@
 
         const reqPromise = (async function () {
             try {
-                const response = await fetch(url, { cache: "no-store" });
+                const headers = {};
+                if (isD1Get) {
+                    const token = await getFirebaseIdToken();
+                    headers["Authorization"] = "Bearer " + token;
+                }
+                const response = await fetch(url, { cache: "no-store", headers: headers });
+                if (isD1Get && response.status === 401) {
+                    throw new Error("Session expired. Please reopen WMS from satijapaper.com/dashboard/.");
+                }
                 const text = await response.text();
                 if (funcName === "initUnifiedProductMaster") {
                     window.__wmsCache.invalidateAll();
@@ -198,21 +291,6 @@
                             };
                         }
                         return function (...args) {
-                            if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL === "YOUR_APPS_SCRIPT_WEB_APP_URL_HERE") {
-                                const errMsg = "Apps Script URL configure nahi hai! gas-bridge.js me APPS_SCRIPT_URL replace karein.";
-                                console.warn(errMsg);
-                                if (typeof Swal !== "undefined") {
-                                    Swal.fire({
-                                        icon: "warning",
-                                        title: "Web App URL Missing",
-                                        text: "gas-bridge.js me APPS_SCRIPT_URL update karein.",
-                                        background: "#0f172a",
-                                        color: "#fff"
-                                    });
-                                }
-                                failureHandler(new Error(errMsg));
-                                return;
-                            }
                             executeGasCall(prop, args)
                                 .then((data) => successHandler(data))
                                 .catch((err) => {
