@@ -333,4 +333,58 @@
             }
         }
     };
+
+    // Floating "Scroll to Top" button (scrolls WMS <main> container cleanly on desktop & mobile)
+    function initScrollTopButton() {
+        if (document.getElementById("sp-scroll-top-btn")) return;
+        const style = document.createElement("style");
+        style.textContent =
+            "#sp-scroll-top-btn{position:fixed;right:22px;bottom:22px;z-index:9000;" +
+            "display:inline-flex;align-items:center;gap:5px;padding:10px 14px;border-radius:999px;" +
+            "border:1.5px solid rgba(255,255,255,0.25);background:#0f172a;color:#fff;" +
+            "font:800 12px/1 'Inter',sans-serif;letter-spacing:.4px;cursor:pointer;" +
+            "box-shadow:0 10px 24px rgba(15,23,42,0.35);opacity:0;pointer-events:none;" +
+            "transform:translateY(10px);transition:opacity .2s,transform .2s,background .2s;}" +
+            "#sp-scroll-top-btn.show{opacity:1;pointer-events:auto;transform:translateY(0);}" +
+            "#sp-scroll-top-btn:hover{background:#2563eb;}" +
+            "@media(max-width:768px){#sp-scroll-top-btn{right:14px;bottom:120px;padding:9px 12px;font-size:11px;}}";
+        document.head.appendChild(style);
+
+        const btn = document.createElement("button");
+        btn.id = "sp-scroll-top-btn";
+        btn.type = "button";
+        btn.title = "Scroll to Top";
+        btn.innerHTML = "<span>↑</span><span>Top</span>";
+        btn.addEventListener("click", function () {
+            const main = document.querySelector("main");
+            if (main) main.scrollTo({ top: 0, behavior: "smooth" });
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+        document.body.appendChild(btn);
+
+        let boundMain = null;
+        function syncVisibility() {
+            const mTop = boundMain ? boundMain.scrollTop : 0;
+            const wTop = window.scrollY || document.documentElement.scrollTop || 0;
+            btn.classList.toggle("show", mTop > 250 || wTop > 250);
+        }
+        function attachMain() {
+            const m = document.querySelector("main");
+            if (m && m !== boundMain) {
+                boundMain = m;
+                m.addEventListener("scroll", syncVisibility, { passive: true });
+                syncVisibility();
+            }
+        }
+        window.addEventListener("scroll", syncVisibility, { passive: true });
+        attachMain();
+        const obs = new MutationObserver(attachMain);
+        obs.observe(document.body, { childList: true, subtree: true });
+    }
+
+    if (document.body) {
+        initScrollTopButton();
+    } else {
+        document.addEventListener("DOMContentLoaded", initScrollTopButton);
+    }
 })();
