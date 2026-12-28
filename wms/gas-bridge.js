@@ -269,6 +269,23 @@
                         const parsed = JSON.parse(text);
                         window.__wmsCache.set(funcName, parsed);
                     } catch (_) {}
+                } else if (funcName === "getTodayLog" || funcName === "getLogsByDateRange") {
+                    // Auto-scroll to the Today's Activity / Log table rendered below the Dashboard table
+                    setTimeout(function () {
+                        try {
+                            const headings = document.querySelectorAll("h3");
+                            for (let i = headings.length - 1; i >= 0; i--) {
+                                const txt = (headings[i].textContent || "").trim();
+                                if (/^Today's\s+(Purchases|Sales|Transfers)/i.test(txt) || /records\)/i.test(txt)) {
+                                    const card = headings[i].closest("div.rounded-\\[2\\.5rem\\]") || headings[i].parentElement;
+                                    if (card) {
+                                        card.scrollIntoView({ behavior: "smooth", block: "start" });
+                                        break;
+                                    }
+                                }
+                            }
+                        } catch (_) {}
+                    }, 180);
                 }
                 return text;
             } finally {
