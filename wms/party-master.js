@@ -232,8 +232,7 @@
         modal.innerHTML =
             '<div class="sp-pm-hdr">' +
                 '<div>' +
-                    '<h2>👥 Party Master (Cloudflare D1)</h2>' +
-                    '<p>Sirf GST IN wali parties automatically Order Form (OF_PartyMaster filter) me jaati hain</p>' +
+                    '<h2>👥 Party Master</h2>' +
                 '</div>' +
                 '<button class="sp-pm-close" id="sp-pm-close" title="Close">×</button>' +
             '</div>' +
