@@ -28,6 +28,7 @@
         "getDashboardData",
         "getProductMasterList",
         "getPartyList",
+        "getPartyMasterFull",
         "getTodayLog",
         "getLogsByDateRange",
         "searchRecords",
@@ -43,6 +44,7 @@
         "updateRecord",
         "deleteRecord",
         "saveProductMasterItem",
+        "savePartyMasterItem",
         "rebuildAllMaster"
     ]);
 
@@ -196,6 +198,13 @@
         if (funcName === "saveProductMasterItem") {
             return postApi(isD1Post ? D1_API_URL : APPS_SCRIPT_URL, {
                 action: "saveProductMasterItem",
+                item: args[0]
+            }, isD1Post);
+        }
+
+        if (funcName === "savePartyMasterItem") {
+            return postApi(isD1Post ? D1_API_URL : APPS_SCRIPT_URL, {
+                action: "savePartyMasterItem",
                 item: args[0]
             }, isD1Post);
         }
