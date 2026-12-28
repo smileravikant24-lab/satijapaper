@@ -10,13 +10,21 @@
         st.id = STYLE_ID;
         st.textContent = `
             .sp-pm-nav-btn {
-                display: flex; align-items: center; gap: 12px; width: 100%;
+                display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box;
                 padding: 12px 16px; border-radius: 12px; border: 1px solid rgba(59,130,246,0.35);
                 background: rgba(37,99,235,0.14); color: #e2e8f0; font-weight: 800;
                 font-size: 13px; cursor: pointer; margin-top: 8px; transition: all .2s;
-                text-align: left;
+                text-align: left; white-space: nowrap; overflow: hidden;
             }
             .sp-pm-nav-btn:hover { background: #2563eb; color: #fff; border-color: #2563eb; }
+            .sidebar-desktop.w-20 .sp-pm-nav-btn {
+                justify-content: center; padding: 12px 0; gap: 0; font-size: 18px;
+                border-color: transparent; background: transparent;
+            }
+            .sidebar-desktop.w-20 .sp-pm-nav-btn:hover {
+                background: rgba(37,99,235,0.28); border-color: rgba(59,130,246,0.4);
+            }
+            .sidebar-desktop.w-20 .sp-pm-nav-label { display: none; }
             .sp-pm-mob-btn {
                 position: fixed; right: 14px; bottom: 72px; z-index: 250;
                 background: #1d4ed8; color: #fff; border: none; border-radius: 999px;
@@ -365,7 +373,8 @@
             btn.id = 'sp-pm-nav-btn';
             btn.type = 'button';
             btn.className = 'sp-pm-nav-btn';
-            btn.innerHTML = '<span>👥</span><span>Party Master</span>';
+            btn.title = 'Party Master';
+            btn.innerHTML = '<span>👥</span><span class="sp-pm-nav-label">Party Master</span>';
             btn.onclick = openModal;
             nav.appendChild(btn);
         }
