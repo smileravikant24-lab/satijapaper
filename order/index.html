@@ -583,10 +583,11 @@ function getSalesEmail(name) {
   return map[key] || map[name.trim()] || '';
 }
 
-// Products, base units, and packing ratios come STRICTLY from WMS ProductMaster (D1 / Sheet)
+// Products, base units, weights, and packing ratios come STRICTLY from WMS ProductMaster (D1 / Sheet)
 var IT = [];
 var packingMap = {};
 var unitMap = {};
+var kgPerReamMap = {};
 window._productData = [];
 window._productsLoaded = false;
 
@@ -637,23 +638,32 @@ function applyProductMaster(productsList){
   IT = [];
   packingMap = {};
   unitMap = {};
+  kgPerReamMap = {};
   window._productData = productsList;
 
   productsList.forEach(function(p){
     if(!p) return;
     var name = '';
     var perBox = null;
+    var kgPerReam = null;
     var unit = 'Ream';
     if(Array.isArray(p)){
       name = p[0] ? String(p[0]).trim() : '';
       var val = parseFloat(p[1]);
       if(!isNaN(val) && val > 0) perBox = val;
       if(p[2]) unit = normalizeUnitLabel(p[2]);
+      if(p[3] !== undefined){
+        var kv = parseFloat(p[3]);
+        if(!isNaN(kv) && kv > 0) kgPerReam = kv;
+      }
     } else if(typeof p === 'object'){
       name = (p.name || p.productName || p.product || '').toString().trim();
       var pb = (p.perBox !== undefined) ? p.perBox : ((p.ream !== undefined) ? p.ream : ((p.reamsPerBox !== undefined) ? p.reamsPerBox : p.reamPerBox));
       var val = parseFloat(pb);
       if(!isNaN(val) && val > 0) perBox = val;
+      var kRaw = (p.kgPerReam !== undefined) ? p.kgPerReam : ((p.kg_per_ream !== undefined) ? p.kg_per_ream : p.weightPerReam);
+      var kv = parseFloat(kRaw);
+      if(!isNaN(kv) && kv > 0) kgPerReam = kv;
       unit = normalizeUnitLabel(p.unit || p.baseUnit || p.base_unit || 'Ream');
     } else {
       name = String(p).trim();
@@ -667,10 +677,36 @@ function applyProductMaster(productsList){
       packingMap[name] = perBox;
       packingMap[upper] = perBox;
     }
+    if(kgPerReam && kgPerReam > 0){
+      kgPerReamMap[name] = kgPerReam;
+      kgPerReamMap[upper] = kgPerReam;
+    }
     unitMap[name] = unit;
     unitMap[upper] = unit;
   });
   window._productsLoaded = true;
+}
+
+function findKgPerReam(pName){
+  if(!pName) return null;
+  var trimmed = pName.trim();
+  if(kgPerReamMap.hasOwnProperty(trimmed)) return kgPerReamMap[trimmed];
+  var upper = trimmed.toUpperCase();
+  if(kgPerReamMap.hasOwnProperty(upper)) return kgPerReamMap[upper];
+  for(var key in kgPerReamMap){ if(key.toUpperCase() === upper) return kgPerReamMap[key]; }
+  return null;
+}
+
+function getEffectiveQtyPerBox(pName){
+  var perBox = findPackingRatio(pName);
+  if(!perBox) return null;
+  var unit = findProductUnit(pName);
+  if(unit.toLowerCase() === 'kg'){
+    var kpr = findKgPerReam(pName);
+    if(!kpr || kpr <= 0) return null;
+    return Math.round(perBox * kpr * 100) / 100;
+  }
+  return perBox;
 }
 
 function findProductUnit(pName){
@@ -728,10 +764,17 @@ function updateQtyColumnHeader(){
 }
 
 function syncQty(el,type){
-  var row=el.closest('.pr'),pName=(row.querySelector('.p-name').value||'').trim(),reamInp=row.querySelector('.q-ream'),boxInp=row.querySelector('.q-box'),perBox=findPackingRatio(pName),unit=findProductUnit(pName),isKg=unit.toLowerCase()==='kg';
+  var row=el.closest('.pr'),pName=(row.querySelector('.p-name').value||'').trim(),reamInp=row.querySelector('.q-ream'),boxInp=row.querySelector('.q-box'),unit=findProductUnit(pName),isKg=unit.toLowerCase()==='kg',perBox=getEffectiveQtyPerBox(pName);
   if(!pName&&el.value!==''){showCustomAlert('Product Zaroori Hai','Pehle WMS ProductMaster list se Product select karein!');el.value='';return;}
   if(pName&&!isKnownProduct(pName)){showCustomAlert('Product List Me Nahi Hai','Product "'+escHtml(pName)+'" WMS ProductMaster me nahi mila.<br><br>Kripya sirf list me uplabdh product select karein.');el.value='';resetRowFields(reamInp,boxInp);return;}
-  if(pName&&!perBox){showCustomAlert('Packing Ratio Missing','WMS ProductMaster me "'+escHtml(pName)+'" ke liye '+escHtml(unit)+' Per Box packing set nahi hai.');el.value='';resetRowFields(reamInp,boxInp);return;}
+  if(pName&&!perBox){
+    if(isKg){
+      showCustomAlert('Weight Missing','WMS ProductMaster me "'+escHtml(pName)+'" ke liye Kg Per Ream weight set nahi hai.');
+    }else{
+      showCustomAlert('Packing Ratio Missing','WMS ProductMaster me "'+escHtml(pName)+'" ke liye '+escHtml(unit)+' Per Box packing set nahi hai.');
+    }
+    el.value='';resetRowFields(reamInp,boxInp);return;
+  }
   if(type==='ream'){var rVal=isKg?parseFloat(reamInp.value):parseInt(reamInp.value);if(rVal>0&&perBox){boxInp.value=(rVal/perBox).toFixed(2);boxInp.readOnly=true;boxInp.classList.add('disabled-bg');}else if(!reamInp.value){resetRowFields(reamInp,boxInp);}}
   else if(type==='box'){var bVal=parseFloat(boxInp.value);if(bVal>0&&perBox){reamInp.value=isKg?(Math.round(bVal*perBox*100)/100):Math.round(bVal*perBox);reamInp.readOnly=true;reamInp.classList.add('disabled-bg');}else if(!boxInp.value){resetRowFields(reamInp,boxInp);}}
   ct();
@@ -1439,9 +1482,9 @@ function showProductDD(el){
   var matches=q?names.filter(function(n){return n.toLowerCase().indexOf(q)!==-1;}):names;
   var html=matches.length
     ? matches.map(function(n){
-        var ratio=findPackingRatio(n);
+        var effQty=getEffectiveQtyPerBox(n);
         var pUnit=findProductUnit(n);
-        var badgeText=ratio?(ratio+' '+pUnit+'/Box'):pUnit;
+        var badgeText=effQty?(effQty+' '+pUnit+'/Box'):pUnit;
         return '<div class="fdi" onmousedown="selectProduct(this,\''+escHtml(n).replace(/'/g,"\\'")+'\')" style="display:flex;justify-content:space-between;align-items:center;gap:10px">'
           +'<span>'+escHtml(n)+'</span>'
           +(badgeText?'<span style="font-size:11px;font-weight:700;color:var(--c-primary);background:var(--c-surface-alt);border:1px solid var(--c-border);padding:2px 7px;border-radius:12px;white-space:nowrap;font-family:\'JetBrains Mono\',monospace">'+badgeText+'</span>':'')
