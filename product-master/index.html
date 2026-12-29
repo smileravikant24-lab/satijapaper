@@ -303,6 +303,7 @@
     let products = [];
     let currentUser = null;
     let saving = false;
+    let editingId = null;
 
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -346,6 +347,7 @@
     }
 
     function clearForm() {
+      editingId = null;
       $('fMill').value = '';
       $('fName').value = '';
       $('fUnit').value = 'Ream';
@@ -357,6 +359,7 @@
     }
 
     function loadIntoForm(p) {
+      editingId = p.id || null;
       $('fMill').value = p.mill || '';
       $('fName').value = p.name || '';
       const u = normUnit(p.baseUnit);
@@ -452,6 +455,7 @@
         return;
       }
       const item = {
+        id: editingId || undefined,
         mill,
         name,
         baseUnit: $('fUnit').value || 'Ream',
