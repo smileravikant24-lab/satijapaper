@@ -120,6 +120,10 @@ body{font-family:'DM Sans','Segoe UI',sans-serif;background:linear-gradient(170d
 .ge{grid-template-columns:2.5fr 1fr 1fr 40px}
 @media(max-width:700px){.go,.ge{grid-template-columns:1fr 1fr}.ph{display:none!important}.ml{display:block;font-size:10px;color:var(--c-muted);font-weight:600;margin-bottom:3px;text-transform:uppercase;letter-spacing:.4px}.fm{grid-column:1/-1}}
 @media(min-width:701px){.ml{display:none}}
+.unit-qty-wrap{position:relative}
+.unit-qty-wrap .q-ream{padding-right:62px}
+.unit-pill{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:10px;font-weight:700;color:var(--c-primary);background:var(--c-surface-alt);border:1px solid var(--c-border);padding:2px 6px;border-radius:6px;pointer-events:none;font-family:'JetBrains Mono',monospace;letter-spacing:.2px;line-height:1.2}
+@media(max-width:700px){.unit-qty-wrap .q-ream{padding-right:10px}.unit-pill{display:none}}
 .db{width:36px;height:36px;border-radius:8px;border:none;background:var(--c-danger-light);color:var(--c-danger);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0}
 .db:hover{background:var(--c-danger);color:#fff}
 .ab{display:inline-flex;align-items:center;gap:6px;padding:10px 20px;border-radius:8px;border:2px dashed var(--c-primary);background:transparent;color:var(--c-primary);font-weight:700;font-size:13px;cursor:pointer;transition:all .2s;margin-top:8px;font-family:'DM Sans',sans-serif}
@@ -392,7 +396,7 @@ body{font-family:'DM Sans','Segoe UI',sans-serif;background:linear-gradient(170d
 <div class="card fi">
   <div class="card-h"><span class="ico">&#128230;</span><span class="ttl">Products</span></div>
   <div class="card-b">
-    <div class="ph go" id="phR"><span>Product Name</span><span>Qty (Box)</span><span>Qty (Ream)</span><span class="oc">Rate (&#8377;) <span class="gn">+18% GST incl.</span></span><span class="oc" id="discHdr" style="display:none"></span><span class="oc" style="text-align:right">Amount (&#8377;)</span><span></span></div>
+    <div class="ph go" id="phR"><span>Product Name</span><span>Qty (Box)</span><span id="phQtyUnit">Qty (Ream)</span><span class="oc">Rate (&#8377;) <span class="gn">+18% GST incl.</span></span><span class="oc" id="discHdr" style="display:none"></span><span class="oc" style="text-align:right">Amount (&#8377;)</span><span></span></div>
     <div id="ic"></div>
     <button type="button" class="ab" onclick="ar()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg> Add Item</button>
     <div class="of" id="totS" style="display:flex;justify-content:flex-end;margin-top:16px">
@@ -579,33 +583,78 @@ function getSalesEmail(name) {
   return map[key] || map[name.trim()] || '';
 }
 
-// Products and Ream-Per-Box packing ratios come STRICTLY from WMS 2.0 -> ProductMaster (no fallback or guessed values)
+// Products, base units, and packing ratios come STRICTLY from WMS ProductMaster (D1 / Sheet)
 var IT = [];
 var packingMap = {};
+var unitMap = {};
 window._productData = [];
 window._productsLoaded = false;
 
 const DOUBLE_A_DISCOUNT_PRODUCTS=["DOUBLE A A4 70 GSM","DOUBLE A A4 75 GSM","DOUBLE A A4 80 GSM"];
 
+function normalizeUnitLabel(u){
+  var raw = String(u || '').trim();
+  if(!raw) return 'Ream';
+  var low = raw.toLowerCase();
+  if(low === 'kg' || low === 'kgs') return 'Kg';
+  if(low === 'pc' || low === 'pcs') return 'PC';
+  if(low === 'ream' || low === 'reams') return 'Ream';
+  return raw;
+}
+
+function formatQtyNum(v){
+  var n = parseFloat(v) || 0;
+  return (Math.round(n * 100) / 100).toString();
+}
+
+function summarizeQtyByUnit(items){
+  var totals = {};
+  var order = [];
+  (items || []).forEach(function(it){
+    var u = normalizeUnitLabel(it.unit || findProductUnit(it.name));
+    var q = parseFloat(it.ream) || 0;
+    if(!q) return;
+    if(!totals.hasOwnProperty(u)){ totals[u] = 0; order.push(u); }
+    totals[u] += q;
+  });
+  if(!order.length) return '0 Ream';
+  return order.map(function(u){ return formatQtyNum(totals[u]) + ' ' + u; }).join(' + ');
+}
+
+function getUniformUnitLabel(items){
+  var units = {};
+  var list = [];
+  (items || []).forEach(function(it){
+    var u = normalizeUnitLabel(it.unit || findProductUnit(it.name));
+    if(!units[u]){ units[u] = true; list.push(u); }
+  });
+  if(list.length === 1) return list[0];
+  return 'Unit';
+}
+
 function applyProductMaster(productsList){
   if(!productsList || !Array.isArray(productsList)) return;
   IT = [];
   packingMap = {};
+  unitMap = {};
   window._productData = productsList;
 
   productsList.forEach(function(p){
     if(!p) return;
     var name = '';
     var perBox = null;
+    var unit = 'Ream';
     if(Array.isArray(p)){
       name = p[0] ? String(p[0]).trim() : '';
       var val = parseFloat(p[1]);
       if(!isNaN(val) && val > 0) perBox = val;
+      if(p[2]) unit = normalizeUnitLabel(p[2]);
     } else if(typeof p === 'object'){
       name = (p.name || p.productName || p.product || '').toString().trim();
       var pb = (p.perBox !== undefined) ? p.perBox : ((p.ream !== undefined) ? p.ream : ((p.reamsPerBox !== undefined) ? p.reamsPerBox : p.reamPerBox));
       var val = parseFloat(pb);
       if(!isNaN(val) && val > 0) perBox = val;
+      unit = normalizeUnitLabel(p.unit || p.baseUnit || p.base_unit || 'Ream');
     } else {
       name = String(p).trim();
     }
@@ -618,8 +667,20 @@ function applyProductMaster(productsList){
       packingMap[name] = perBox;
       packingMap[upper] = perBox;
     }
+    unitMap[name] = unit;
+    unitMap[upper] = unit;
   });
   window._productsLoaded = true;
+}
+
+function findProductUnit(pName){
+  if(!pName) return 'Ream';
+  var trimmed = pName.trim();
+  if(unitMap.hasOwnProperty(trimmed)) return unitMap[trimmed];
+  var upper = trimmed.toUpperCase();
+  if(unitMap.hasOwnProperty(upper)) return unitMap[upper];
+  for(var key in unitMap){ if(key.toUpperCase() === upper) return unitMap[key]; }
+  return 'Ream';
 }
 
 function findPackingRatio(pName){
@@ -631,13 +692,48 @@ function findPackingRatio(pName){
   for(var key in packingMap){if(key.toUpperCase()===upper)return packingMap[key];}
   return null;
 }
+
+function updateRowUnitUI(row){
+  if(!row) return;
+  var pName = (row.querySelector('.p-name').value || '').trim();
+  var unit = findProductUnit(pName);
+  var isKg = unit.toLowerCase() === 'kg';
+  var lbl = row.querySelector('.q-unit-lbl');
+  if(lbl) lbl.textContent = unit + ' Qty';
+  var pill = row.querySelector('.unit-pill');
+  if(pill) pill.textContent = unit;
+  var reamInp = row.querySelector('.q-ream');
+  if(reamInp){
+    reamInp.step = isKg ? '0.01' : '1';
+    reamInp.min = isKg ? '0.01' : '1';
+    reamInp.placeholder = isKg ? '0.00' : '0';
+  }
+}
+
+function updateQtyColumnHeader(){
+  var hdr = document.getElementById('phQtyUnit');
+  if(!hdr) return;
+  var units = {};
+  var list = [];
+  var ic = document.getElementById('ic');
+  if(ic){
+    ic.querySelectorAll('.pr').forEach(function(row){
+      var pName = (row.querySelector('.p-name').value || '').trim();
+      if(!pName) return;
+      var u = findProductUnit(pName);
+      if(!units[u]){ units[u] = true; list.push(u); }
+    });
+  }
+  hdr.textContent = list.length === 1 ? ('Qty (' + list[0] + ')') : (list.length > 1 ? 'Qty (Unit)' : 'Qty (Ream)');
+}
+
 function syncQty(el,type){
-  var row=el.closest('.pr'),pName=(row.querySelector('.p-name').value||'').trim(),reamInp=row.querySelector('.q-ream'),boxInp=row.querySelector('.q-box'),perBox=findPackingRatio(pName);
+  var row=el.closest('.pr'),pName=(row.querySelector('.p-name').value||'').trim(),reamInp=row.querySelector('.q-ream'),boxInp=row.querySelector('.q-box'),perBox=findPackingRatio(pName),unit=findProductUnit(pName),isKg=unit.toLowerCase()==='kg';
   if(!pName&&el.value!==''){showCustomAlert('Product Zaroori Hai','Pehle WMS ProductMaster list se Product select karein!');el.value='';return;}
   if(pName&&!isKnownProduct(pName)){showCustomAlert('Product List Me Nahi Hai','Product "'+escHtml(pName)+'" WMS ProductMaster me nahi mila.<br><br>Kripya sirf list me uplabdh product select karein.');el.value='';resetRowFields(reamInp,boxInp);return;}
-  if(pName&&!perBox){showCustomAlert('Packing Ratio Missing','WMS ProductMaster me "'+escHtml(pName)+'" ke liye Ream Per Box packing set nahi hai.');el.value='';resetRowFields(reamInp,boxInp);return;}
-  if(type==='ream'){var rVal=parseInt(reamInp.value);if(rVal>0&&perBox){boxInp.value=(rVal/perBox).toFixed(2);boxInp.readOnly=true;boxInp.classList.add('disabled-bg');}else if(!reamInp.value){resetRowFields(reamInp,boxInp);}}
-  else if(type==='box'){var bVal=parseFloat(boxInp.value);if(bVal>0&&perBox){reamInp.value=Math.round(bVal*perBox);reamInp.readOnly=true;reamInp.classList.add('disabled-bg');}else if(!boxInp.value){resetRowFields(reamInp,boxInp);}}
+  if(pName&&!perBox){showCustomAlert('Packing Ratio Missing','WMS ProductMaster me "'+escHtml(pName)+'" ke liye '+escHtml(unit)+' Per Box packing set nahi hai.');el.value='';resetRowFields(reamInp,boxInp);return;}
+  if(type==='ream'){var rVal=isKg?parseFloat(reamInp.value):parseInt(reamInp.value);if(rVal>0&&perBox){boxInp.value=(rVal/perBox).toFixed(2);boxInp.readOnly=true;boxInp.classList.add('disabled-bg');}else if(!reamInp.value){resetRowFields(reamInp,boxInp);}}
+  else if(type==='box'){var bVal=parseFloat(boxInp.value);if(bVal>0&&perBox){reamInp.value=isKg?(Math.round(bVal*perBox*100)/100):Math.round(bVal*perBox);reamInp.readOnly=true;reamInp.classList.add('disabled-bg');}else if(!boxInp.value){resetRowFields(reamInp,boxInp);}}
   ct();
 }
 function resetRowFields(r,b){r.value='';b.value='';r.readOnly=false;b.readOnly=false;r.classList.remove('disabled-bg');b.classList.remove('disabled-bg');}
@@ -913,10 +1009,11 @@ function sw(type){
   var ph=document.getElementById('phR');
   ph.className='ph '+(isO?'go':'ge');
   if(!isO){
-    ph.innerHTML='<span>Product Name</span><span>Qty (Box)</span><span>Qty (Ream)</span><span></span>';
+    ph.innerHTML='<span>Product Name</span><span>Qty (Box)</span><span id="phQtyUnit">Qty (Ream)</span><span></span>';
   }else{
-    ph.innerHTML='<span>Product Name</span><span>Qty (Box)</span><span>Qty (Ream)</span><span class="oc">Rate (&#8377;) <span class="gn">+18% GST incl.</span></span><span class="oc" id="discHdr" style="display:none"></span><span class="oc" style="text-align:right">Amount (&#8377;)</span><span></span>';
+    ph.innerHTML='<span>Product Name</span><span>Qty (Box)</span><span id="phQtyUnit">Qty (Ream)</span><span class="oc">Rate (&#8377;) <span class="gn">+18% GST incl.</span></span><span class="oc" id="discHdr" style="display:none"></span><span class="oc" style="text-align:right">Amount (&#8377;)</span><span></span>';
   }
+  updateQtyColumnHeader();
   document.getElementById('totS').style.display=isO?'flex':'none';
   document.getElementById('trC').classList.toggle('hd',!isO);
   document.querySelectorAll('.eup').forEach(function(el){el.classList.add('hd');});
@@ -1343,7 +1440,8 @@ function showProductDD(el){
   var html=matches.length
     ? matches.map(function(n){
         var ratio=findPackingRatio(n);
-        var badgeText=ratio?(ratio+' Ream/Box'):'';
+        var pUnit=findProductUnit(n);
+        var badgeText=ratio?(ratio+' '+pUnit+'/Box'):pUnit;
         return '<div class="fdi" onmousedown="selectProduct(this,\''+escHtml(n).replace(/'/g,"\\'")+'\')" style="display:flex;justify-content:space-between;align-items:center;gap:10px">'
           +'<span>'+escHtml(n)+'</span>'
           +(badgeText?'<span style="font-size:11px;font-weight:700;color:var(--c-primary);background:var(--c-surface-alt);border:1px solid var(--c-border);padding:2px 7px;border-radius:12px;white-space:nowrap;font-family:\'JetBrains Mono\',monospace">'+badgeText+'</span>':'')
@@ -1692,6 +1790,7 @@ function populateFormForModify(o){
     ar();
     var row=ic.lastElementChild;
     row.querySelector('.p-name').value=it.name||'';
+    updateRowUnitUI(row);
     row.querySelector('.q-ream').value=it.ream||'';
     row.querySelector('.q-box').value=it.box||'';
     row.querySelector('.q-rate').value=it.origRate||it.rate||'';
@@ -1702,6 +1801,7 @@ function populateFormForModify(o){
       row.querySelector('.q-disc').value=it.discount;
     }
   });
+  updateQtyColumnHeader();
   ct();
   document.getElementById('sBtn').querySelector('#sTxt').textContent='Review & Update Order';
   window.scrollTo({top:0,behavior:'smooth'});
@@ -1723,8 +1823,11 @@ function ar(){
         +'<input class="inp inp-mono q-box" type="number" min="0" step="0.01" placeholder="0.00" oninput="syncQty(this,\'box\')">'
       +'</div>'
       +'<div class="fld">'
-        +'<span class="ml">Ream Qty</span>'
-        +'<input class="inp inp-mono q-ream" type="number" min="1" placeholder="0" oninput="syncQty(this,\'ream\')">'
+        +'<span class="ml q-unit-lbl">Ream Qty</span>'
+        +'<div class="unit-qty-wrap">'
+          +'<input class="inp inp-mono q-ream" type="number" min="1" step="1" placeholder="0" oninput="syncQty(this,\'ream\')">'
+          +'<span class="unit-pill">Ream</span>'
+        +'</div>'
       +'</div>'
     +'<div class="fld rate-wrap'+(isO?'':' hd')+'">'
       +'<span class="ml">Rate (&#8377;) <span style="color:var(--c-danger)">*</span></span>'
@@ -1762,6 +1865,8 @@ function onProdChange(el){
   var discWrap=row.querySelector('.disc-wrap');
   var discInp=row.querySelector('.q-disc');
   resetRowFields(reamInp,boxInp);
+  updateRowUnitUI(row);
+  updateQtyColumnHeader();
   var pName=(el.value||'').trim();
   var isDoubleADiscount=(CT==='Order')&&DOUBLE_A_DISCOUNT_PRODUCTS.indexOf(pName)!==-1;
   if(isDoubleADiscount){
@@ -1781,6 +1886,7 @@ function dr(btn){
   var rows=document.getElementById('ic').querySelectorAll('.pr');
   if(rows.length<=1){showCustomAlert('Item Zaroori Hai','Kam se kam ek item zaroori hai!');return;}
   btn.closest('.pr').remove();
+  updateQtyColumnHeader();
   ct();
 }
 
@@ -1822,12 +1928,13 @@ function ct(){
     if(discRow)discRow.style.display='none';
     if(discHdr)discHdr.style.display='none';
   }
-  var totalReams=0,totalBoxes=0;
+  var qtyItems=[],totalBoxes=0;
   document.getElementById('ic').querySelectorAll('.pr').forEach(function(row){
-    totalReams+=parseFloat(row.querySelector('.q-ream').value)||0;
+    var pName=(row.querySelector('.p-name').value||'').trim();
+    qtyItems.push({name:pName,unit:findProductUnit(pName),ream:parseFloat(row.querySelector('.q-ream').value)||0});
     totalBoxes+=parseFloat(row.querySelector('.q-box').value)||0;
   });
-  var rEl=document.getElementById('dReams');if(rEl)rEl.textContent=Math.round(totalReams)+' Ream';
+  var rEl=document.getElementById('dReams');if(rEl)rEl.textContent=summarizeQtyByUnit(qtyItems);
   var bEl=document.getElementById('dBoxes');if(bEl)bEl.textContent=Math.round(totalBoxes*100)/100+' Box';
   document.getElementById('dS').textContent=fmt(subtotal);
   document.getElementById('dF').textContent=fmt(freight);
@@ -2002,7 +2109,7 @@ async function sub(e){
       }
     }
     if(name&&(ream||box)){
-      items.push({name:name,ream:reamNum,box:parseFloat(box)||0,rate:origRate,origRate:origRate,discount:disc});
+      items.push({name:name,unit:findProductUnit(name),ream:reamNum,box:parseFloat(box)||0,rate:origRate,origRate:origRate,discount:disc});
     }
   });
 
@@ -2187,29 +2294,32 @@ function showReview(d){
   document.getElementById('rvCustTable').innerHTML=tbl;
 
   var th='',tb='';
+  var rvUnitHdr=getUniformUnitLabel(d.items||[]);
   if(isO){
-    th='<tr><th>Product</th><th style="text-align:center">Box</th><th style="text-align:center">Ream</th><th style="text-align:right">Rate (₹)</th><th style="text-align:right">Amount (₹)</th></tr>';
-    var tReams=0,tBoxes=0;
+    th='<tr><th>Product</th><th style="text-align:center">Box</th><th style="text-align:center">'+rvUnitHdr+'</th><th style="text-align:right">Rate (₹)</th><th style="text-align:right">Amount (₹)</th></tr>';
+    var tBoxes=0;
     (d.items||[]).forEach(function(it){
       var grossAmt=Math.round(it.ream*(it.origRate||it.rate));
-      tReams+=it.ream||0;tBoxes+=it.box||0;
+      var itU=normalizeUnitLabel(it.unit||findProductUnit(it.name));
+      tBoxes+=it.box||0;
       tb+='<tr><td>'+it.name+'</td>'
         +'<td style="text-align:center">'+Math.round(it.box||0)+'</td>'
-        +'<td style="text-align:center">'+it.ream+'</td>'
+        +'<td style="text-align:center">'+formatQtyNum(it.ream)+' '+itU+'</td>'
         +'<td style="text-align:right">'+(it.origRate||it.rate)+'</td>'
         +'<td style="text-align:right">'+grossAmt.toLocaleString('en-IN')+'</td></tr>';
     });
     tb+='<tr class="tot-row">'
       +'<td>TOTAL</td>'
       +'<td style="text-align:center">'+Math.round(tBoxes)+' Box</td>'
-      +'<td style="text-align:center">'+Math.round(tReams)+' Ream</td>'
+      +'<td style="text-align:center">'+summarizeQtyByUnit(d.items||[])+'</td>'
       +'<td></td><td></td></tr>';
   }else{
-    th='<tr><th>Product</th><th style="text-align:center">Box</th><th style="text-align:center">Ream</th></tr>';
+    th='<tr><th>Product</th><th style="text-align:center">Box</th><th style="text-align:center">'+rvUnitHdr+'</th></tr>';
     (d.items||[]).forEach(function(it){
+      var itU=normalizeUnitLabel(it.unit||findProductUnit(it.name));
       tb+='<tr><td>'+it.name+'</td>'
         +'<td style="text-align:center">'+(it.box||'—')+'</td>'
-        +'<td style="text-align:center">'+it.ream+'</td></tr>';
+        +'<td style="text-align:center">'+formatQtyNum(it.ream)+' '+itU+'</td></tr>';
     });
   }
   document.getElementById('rvProdHead').innerHTML=th;
@@ -2478,24 +2588,27 @@ function sr(d,driveUrl){
   document.getElementById('rInfo').innerHTML=h;
 
   var th='',tb='';
+  var pvUnitHdr=getUniformUnitLabel(d.items||[]);
   if(isO){
-    th='<tr><th>Product</th><th style="text-align:center">Box</th><th style="text-align:center">Ream</th><th style="text-align:right">Rate (&#8377;)</th><th style="text-align:right">Amount (&#8377;)</th></tr>';
-    var totReamsPreview=0,totBoxesPreview=0;
+    th='<tr><th>Product</th><th style="text-align:center">Box</th><th style="text-align:center">'+pvUnitHdr+'</th><th style="text-align:right">Rate (&#8377;)</th><th style="text-align:right">Amount (&#8377;)</th></tr>';
+    var totBoxesPreview=0;
     (d.items||[]).forEach(function(it){
       var displayRate=it.origRate||it.rate;
       var grossAmt=Math.round(it.ream*displayRate);
-      totReamsPreview+=it.ream||0;totBoxesPreview+=it.box||0;
-      tb+='<tr><td>'+it.name+'</td><td style="text-align:center">'+Math.round(it.box||0)+'</td><td style="text-align:center">'+it.ream+'</td><td style="text-align:right">'+displayRate+'</td><td style="text-align:right">'+grossAmt+'</td></tr>';
+      var itU=normalizeUnitLabel(it.unit||findProductUnit(it.name));
+      totBoxesPreview+=it.box||0;
+      tb+='<tr><td>'+it.name+'</td><td style="text-align:center">'+Math.round(it.box||0)+'</td><td style="text-align:center">'+formatQtyNum(it.ream)+' '+itU+'</td><td style="text-align:right">'+displayRate+'</td><td style="text-align:right">'+grossAmt+'</td></tr>';
     });
     tb+='<tr style="background:var(--c-surface-alt);font-weight:700;border-top:2px solid var(--c-border)">'
       +'<td style="color:var(--c-primary)">TOTAL</td>'
       +'<td style="text-align:center;color:var(--c-muted)">'+Math.round(totBoxesPreview)+' Box</td>'
-      +'<td style="text-align:center;color:var(--c-primary)">'+Math.round(totReamsPreview)+' Ream</td>'
+      +'<td style="text-align:center;color:var(--c-primary)">'+summarizeQtyByUnit(d.items||[])+'</td>'
       +'<td></td><td></td></tr>';
   }else{
-    th='<tr><th>Product</th><th>Boxes</th><th>Reams</th></tr>';
+    th='<tr><th>Product</th><th>Boxes</th><th>Qty ('+pvUnitHdr+')</th></tr>';
     (d.items||[]).forEach(function(it){
-      tb+='<tr><td>'+it.name+'</td><td>'+(it.box||'—')+'</td><td>'+it.ream+'</td></tr>';
+      var itU=normalizeUnitLabel(it.unit||findProductUnit(it.name));
+      tb+='<tr><td>'+it.name+'</td><td>'+(it.box||'—')+'</td><td>'+formatQtyNum(it.ream)+' '+itU+'</td></tr>';
     });
   }
   document.getElementById('rTh').innerHTML=th;
@@ -2671,11 +2784,12 @@ function generatePDFDoc(d){
   var colX=[mg];
   cols.forEach(function(w,i){if(i>0)colX.push(colX[i-1]+cols[i-1]);});
 
+  var pdfUnitHdr=getUniformUnitLabel(d.items||[]);
   if(isO){
     doc.text('#',colX[0]+2,tY+5.5);
     doc.text('Product',colX[1]+2,tY+5.5);
     doc.text('Box',colX[2]+2,tY+5.5);
-    doc.text('Ream',colX[3]+2,tY+5.5);
+    doc.text(pdfUnitHdr,colX[3]+2,tY+5.5);
     doc.text('Rate',colX[4]+2,tY+5.5);
     doc.text('Amount',colX[5]+2,tY+5.5);
   }else{
@@ -2683,7 +2797,7 @@ function generatePDFDoc(d){
     doc.text('#',eColX[0]+2,tY+5.5);
     doc.text('Product',eColX[1]+2,tY+5.5);
     doc.text('Qty (Boxes)',eColX[2]+2,tY+5.5);
-    doc.text('Qty (Reams)',eColX[3]+2,tY+5.5);
+    doc.text('Qty ('+pdfUnitHdr+')',eColX[3]+2,tY+5.5);
   }
 
   var rowY=tY+8;
@@ -2695,34 +2809,34 @@ function generatePDFDoc(d){
     doc.setDrawColor(...cBorder);doc.setLineWidth(0.2);
     doc.rect(mg,rowY,pw-2*mg,7,'S');
     doc.setTextColor(...cText);doc.setFont('helvetica','normal');doc.setFontSize(8);
+    var itU=normalizeUnitLabel(it.unit||findProductUnit(it.name));
     if(isO){
       var displayRate=it.origRate||it.rate;
       var grossAmt=Math.round(it.ream*displayRate);
       doc.text(String(i+1),colX[0]+2,rowY+4.8);
       doc.text(String(it.name),colX[1]+2,rowY+4.8);
       doc.text(String(Math.round(it.box||0))+' Box',colX[2]+2,rowY+4.8);
-      doc.text(String(it.ream)+' Ream',colX[3]+2,rowY+4.8);
+      doc.text(formatQtyNum(it.ream)+' '+itU,colX[3]+2,rowY+4.8);
       doc.text(String(displayRate),colX[4]+2,rowY+4.8);
       doc.text(rs(grossAmt),colX[5]+2,rowY+4.8);
     }else{
       doc.text(String(i+1),eColX[0]+2,rowY+4.8);
       doc.text(String(it.name),eColX[1]+2,rowY+4.8);
       doc.text(String(Math.round(it.box||0)),eColX[2]+2,rowY+4.8);
-      doc.text(String(it.ream),eColX[3]+2,rowY+4.8);
+      doc.text(formatQtyNum(it.ream)+' '+itU,eColX[3]+2,rowY+4.8);
     }
     rowY+=7;
   });
 
   if(isO){
     var gross=0,totalDisc=0,sub=0;
-    var pdfTotReams=0,pdfTotBoxes=0;
+    var pdfTotBoxes=0;
     (d.items||[]).forEach(function(it){
       var origR=it.origRate||it.rate;
       var grossA=it.ream*origR;
       var discA=it.discount||0;if(discA>grossA)discA=grossA;
       var netA=grossA-discA;
       gross+=grossA;totalDisc+=discA;sub+=netA;
-      pdfTotReams+=parseFloat(it.ream)||0;
       pdfTotBoxes+=parseFloat(it.box)||0;
     });
     var sf=sub+freight;
@@ -2740,7 +2854,7 @@ function generatePDFDoc(d){
     doc.setTextColor(...cText);
     doc.text(String(Math.round(pdfTotBoxes))+' Box',colX[2]+2,rowY+4.8);
     doc.setTextColor(...cMuted);
-    doc.text(String(Math.round(pdfTotReams))+' Ream',colX[3]+2,rowY+4.8);
+    doc.text(summarizeQtyByUnit(d.items||[]),colX[3]+2,rowY+4.8);
     rowY+=9;
 
     var totX=pw/2+8,totW=pw/2-mg-8;
