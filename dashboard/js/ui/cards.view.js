@@ -15,6 +15,27 @@ const _G = {
 
 const DISPLAY_FORM_NAMES = ['Double A Corporate Customer', 'Double A Display Links'];
 
+const GAS_FORM_LABELS = {
+  'Order Form': 'Order Form',
+  'Order to Delivery FMS': 'Order Form',
+  'New Purchase FMS': 'Purchase Form',
+  'Mukherjee Nagar & Transfer WMS': 'Operator WMS',
+  'Stock Transfer FMS': 'Transfer Form',
+  'Enquiry Capture FY 2026-27': 'Enquiry Form',
+  'Double A Advance Container Booking Form': 'Booking Form',
+  'Double A CME Payment FMS FY 2026-27': 'Payment Form',
+  'Next Week/ Day Marketing Plan': 'Plan Form',
+  'Sales Meeting Attendance Sheet': 'Attendance Form',
+  'Attendance Sheet': 'Attendance Form',
+  'Warehouse Stock Report Form': 'Stock Report Form',
+  'Shop Stock Report Form': 'Stock Report Form',
+  'Sales Marketing Daily Expense': 'Expense Form',
+  'Home Loan/ OD FMS': 'Entry Form',
+  'Office Chores Form': 'Chores Form',
+  'Delegation Sheet': 'Delegation Form',
+  'Repair & Maintenance System': 'Repair Form'
+};
+
 const BUTTON_DEFS = [
   { key: 'fms',               cls: 'btn-fms',    icon: _G.SHEETS,              label: 'FMS' },
   { key: 'form',              cls: 'btn-form',   icon: _G.FORMS,               label: it => DISPLAY_FORM_NAMES.includes(it.name) ? 'Display Form' : 'Form' },
@@ -25,7 +46,7 @@ const BUTTON_DEFS = [
   { key: 'videoAI',           cls: 'btn-video',  icon: _G.DRIVE,               label: 'Training Video AI' },
   { key: 'dashEmp',           cls: 'btn-dash',   icon: 'fas fa-gauge-high',    label: 'Emp Dashboard' },
   { key: 'dashPC',            cls: 'btn-dash',   icon: 'fas fa-gauge-high',    label: 'PC Dashboard' },
-  { key: 'gasForm',           cls: 'btn-gas',    icon: _G.GAS,                 label: 'Order Form' },
+  { key: 'gasForm',           cls: 'btn-gas',    icon: _G.GAS,                 label: it => GAS_FORM_LABELS[it.name] || 'Form' },
   { key: 'admin',             cls: 'btn-admin',  icon: _G.GAS,                 label: 'Admin Panel' },
   { key: 'gpDash',            cls: 'btn-gp',     icon: _G.GAS,                 label: 'GP Dashboard' },
   { key: 'stockDash',         cls: 'btn-stock',  icon: 'fas fa-gauge',         label: 'Dashboard' },

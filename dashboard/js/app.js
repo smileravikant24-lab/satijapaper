@@ -4,8 +4,8 @@ import { handleLogout }                     from './ui/login.view.js?v=20261205_
 import { getSessionRemainingMs }            from './services/auth.service.js?v=20261205_sess1';
 import {
   updateCounts, filterCat, runFilter, paintSidebarUser
-}                                          from './ui/sidebar.view.js?v=20261229_masters1';
-import { renderFiltered, secureOpen, getCardActions, getPrimaryAction } from './ui/cards.view.js?v=20261229_masters1';
+}                                          from './ui/sidebar.view.js?v=20261229_gaslbl1';
+import { renderFiltered, secureOpen, getCardActions, getPrimaryAction } from './ui/cards.view.js?v=20261229_gaslbl1';
 import { showAdmin as _origShowAdmin }     from './admin/admin.view.js?v=20261204_sec1';
 import {
   openModal, closeModal, editUser, saveUser, deleteUserAct,
