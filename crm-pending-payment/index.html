@@ -537,17 +537,47 @@ async function load(forceNoCache = false) {
               (forceNoCache ? '&nocache=1' : '') +
               '&v=' + Date.now();
 
-  fetch(url)
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ac ? setTimeout(() => ac.abort(), 25000) : null;
+  fetch(url, ac ? { signal: ac.signal } : undefined)
     .then(r => r.json())
-    .then(d => { loading = false; btnRefresh.disabled = false; secsLeft = AUTO_REFRESH_SEC; handle(d); })
-    .catch(() => jsonp(url));
+    .then(d => {
+      if (timer) clearTimeout(timer);
+      loading = false;
+      btnRefresh.disabled = false;
+      secsLeft = AUTO_REFRESH_SEC;
+      handle(d);
+    })
+    .catch(err => {
+      if (timer) clearTimeout(timer);
+      if (err && err.name === 'AbortError') {
+        loading = false;
+        btnRefresh.disabled = false;
+        renderError('Request timed out after 25 seconds. The Google Sheet may be busy — please click Refresh to try again.');
+        return;
+      }
+      jsonp(url);
+    });
 }
 
 function jsonp(url) {
   const cb = '__satija_' + Date.now();
-  window[cb] = d => {
+  let done = false;
+  const timer = setTimeout(() => {
+    if (done) return;
+    done = true;
     delete window[cb];
-    s.remove();
+    if (s.parentNode) s.remove();
+    loading = false;
+    btnRefresh.disabled = false;
+    renderError('Request timed out after 25 seconds. The Google Sheet may be busy — please click Refresh to try again.');
+  }, 25000);
+  window[cb] = d => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    delete window[cb];
+    if (s.parentNode) s.remove();
     loading = false;
     btnRefresh.disabled = false;
     secsLeft = AUTO_REFRESH_SEC;
@@ -556,6 +586,11 @@ function jsonp(url) {
   const s = document.createElement('script');
   s.src = url + '&callback=' + cb;
   s.onerror = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    delete window[cb];
+    if (s.parentNode) s.remove();
     loading = false;
     btnRefresh.disabled = false;
     renderError('Could not reach the Apps Script web app. Check that deployment access is set to "Anyone".');
@@ -814,11 +849,19 @@ document.getElementById('updSave').onclick = async () => {
       remark: document.getElementById('updRemark').value.trim()
     };
 
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
-    });
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), 25000) : null;
+    let res;
+    try {
+      res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+        signal: ac ? ac.signal : undefined
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     const out = await res.json();
     if (!out || !out.ok) throw new Error((out && out.error) || 'Failed to save update');
 
@@ -877,11 +920,19 @@ document.getElementById('manSave').onclick = async () => {
       reason: document.getElementById('manReason').value.trim()
     };
 
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
-    });
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), 25000) : null;
+    let res;
+    try {
+      res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+        signal: ac ? ac.signal : undefined
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     const out = await res.json();
     if (!out || !out.ok) throw new Error((out && out.error) || 'Failed to add entry');
 
