@@ -203,6 +203,8 @@ a{color:var(--brand-deep)}
 .mrow.bal b{font-family:Archivo;font-size:19px;font-weight:700;line-height:1.15}
 .mrow.bal b.late{color:var(--red)}
 .mrow.miss b{color:var(--amber);font-weight:600}
+.mrow.said b{color:var(--amber);font-weight:600}
+.mrow.said span{color:var(--amber)}
 
 .state .pill{
   display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:2px;
@@ -223,6 +225,11 @@ a{color:var(--brand-deep)}
 .note .st{font-size:11px;font-weight:600;color:var(--ink3);padding-top:2px}
 .note .tx{color:var(--ink);word-break:break-word}
 .note .dt{color:var(--ink3);font-size:12px;margin-left:6px;white-space:nowrap}
+.note mark{padding:0 4px;border-radius:2px;font-weight:600}
+.note mark.m-in{background:#dcefe2;color:#0f5230}
+.note mark.m-due{background:#f8e2dd;color:#8c2a19}
+.note mark.m-soon{background:#eae7f2;color:#40337a}
+.note mark.m-none{background:#fbeecb;color:#6f4405}
 .trail .none{font-size:13px;color:var(--ink3);font-style:italic}
 
 .modal-backdrop{
@@ -442,7 +449,7 @@ const STORE      = 'satija_pp_key';
 
 let DATA = null, PASS = '', loading = false, secsLeft = AUTO_REFRESH_SEC;
 let activeRow = null;
-const state = { q:'', src:'', person:'', bucket:'', sort:'out', group:false, week:'', tw:'' };
+const state = { q:'', src:'', person:'', bucket:'', sort:'out', group:false, useRemarks:true, week:'', tw:'' };
 
 const BUCKETS = [
   {id:'notdue', label:'Not due yet',   test:d => d !== null && d < 0},
@@ -464,6 +471,108 @@ const esc = s => String(s == null ? '' : s)
   .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const bucketOf = d => (BUCKETS.find(b => b.test(d)) || {}).id || 'unknown';
 const sum = (arr, f) => arr.reduce((t, x) => t + (f(x) || 0), 0);
+
+/* Remark-reading engine (ported from crm_old_dashboard so figures & "payment aa gyi" remarks update Outstanding live) */
+const MONEY_SRC =
+  '(₹\\s?[\\d,]+(?:\\.\\d+)?' +
+  '|\\b\\d+(?:\\.\\d+)?\\s*(?:LAKHS|LAKH|LAKS|LAK|LACS|LAC|CRORES|CRORE|CR|THOUSAND|HAZAR|HAJAR|HZR|K)\\b' +
+  '|\\b\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d+)?\\b' +
+  '|\\b\\d{4,}(?:\\.\\d+)?\\b)';
+const UNITS = { LAKH:1e5, LAKHS:1e5, LAK:1e5, LAKS:1e5, LAC:1e5, LACS:1e5,
+                CR:1e7, CRORE:1e7, CRORES:1e7,
+                THOUSAND:1e3, HAZAR:1e3, HAJAR:1e3, HZR:1e3, K:1e3 };
+const CAME_IN = /(AA\s?GAY|AA\s?GY|AAYE|AAYA|AAYI|MIL\s?GAY|MILE|KIYE|KAR\s?DIY|KARWA\s?DIY|DE\s?DIY|DIYE|CLEAR|RECEIV|CREDIT|TRANSFER|BHEJ\s?DIY|PAID)/i;
+const STILL_DUE = /(BAKI|BACHA|\bRED\b|PENDING|MAGN|MANGN|LENI|LENA|DENA|CHAHIYE|\bDUE\b|KARWANA|KARNA|REH\s?GAY)/i;
+const PROMISED = /(AAYE\s?GE|AAYEN\s?GE|AAEN?GE|AA\s?JAY|AA\s?JAEG|KAR\s?DEN?GE|KARWA\s?DEN?GE|DE\s?DEN?GE|BHEJ\s?DEN?GE|HO\s?JAY|KARWATE|KARTE\s?HAI|DEN?GE)/i;
+const DATE_SRC = '\\b\\d{1,2}\\s?[-/.]\\s?\\d{1,2}(?:\\s?[-/.]\\s?\\d{2,4})?\\b|\\b(?:19[5-9]\\d|20[0-4]\\d)\\b';
+const BALANCE  = /(BAKI|BAAKI|BACHA|BCHA|\bRED\b|PENDING|REH\s?GAY)/i;
+const PAY_WORD = /(PAYMENT|PAYMNT|PMT|PAIMENT)/i;
+const PAY_DONE = /(AA\s?G[AY]\w*|AAY[AIE]\b|MIL\s?G[AY]\w*|MILE\b|RECEIVED?|CLEARED?|CREDITED|HO\s?G[AY]\w*)/i;
+const NEGATED  = /(\bNHI\b|\bNAHI\b|\bNAHIN\b|\bNHIN\b|\bNOT\b|\bNO\b|\bNA\b)/i;
+
+function toValue(raw) {
+  const m = String(raw).replace(/₹/g, '').trim().match(/^([\d,]+(?:\.\d+)?)\s*([A-Za-z]*)$/);
+  if (!m) return 0;
+  const n = parseFloat(m[1].replace(/,/g, ''));
+  return isNaN(n) ? 0 : n * (UNITS[(m[2] || '').toUpperCase()] || 1);
+}
+
+function readRemark(text) {
+  const t = String(text || '');
+  const dates = [];
+  const dre = new RegExp(DATE_SRC, 'gi');
+  let d;
+  while ((d = dre.exec(t)) !== null) dates.push([d.index, dre.lastIndex]);
+  const isDate = (a, b) => dates.some(r => a < r[1] && b > r[0]);
+
+  const re = new RegExp(MONEY_SRC, 'gi');
+  let html = '', last = 0, m;
+  const received = [], balances = [];
+  let figs = 0;
+  while ((m = re.exec(t)) !== null) {
+    if (isDate(m.index, re.lastIndex)) continue;
+    const after  = t.slice(re.lastIndex, re.lastIndex + 45);
+    const before = t.slice(Math.max(0, m.index - 25), m.index);
+    const hits = [['due', STILL_DUE.exec(after)], ['soon', PROMISED.exec(after)], ['in', CAME_IN.exec(after)]]
+      .filter(h => h[1]).sort((a, b) => a[1].index - b[1].index);
+    let kind = hits.length ? hits[0][0]
+      : STILL_DUE.test(before) ? 'due'
+      : PROMISED.test(before)  ? 'soon'
+      : CAME_IN.test(before)   ? 'in' : 'none';
+    html += esc(t.slice(last, m.index)) + `<mark class="m-${kind}">${esc(m[1])}</mark>`;
+    last = re.lastIndex;
+    const v = toValue(m[1]);
+    figs++;
+    if (kind === 'in' && v) received.push(v);
+    if (kind === 'due' && v) {
+      const w = hits.length && hits[0][0] === 'due' ? hits[0][1][0] : (STILL_DUE.exec(before) || [''])[0];
+      if (BALANCE.test(w)) balances.push(v);
+    }
+  }
+  return { html: html + esc(t.slice(last)), received, balances, figs };
+}
+
+function remarkVerdict(r) {
+  if (r._rv !== undefined) return r._rv;
+  let v = '';
+  (r.remarks || []).forEach(n => {
+    const t = String(n.text || '');
+    if (!t) return;
+    const info = readRemark(t);
+    if (PAY_WORD.test(t) && PAY_DONE.test(t) && !info.figs && !STILL_DUE.test(t) && !PROMISED.test(t) && !NEGATED.test(t)) v = 'paid';
+    else if (STILL_DUE.test(t) || PROMISED.test(t) || NEGATED.test(t)) v = 'open';
+  });
+  return (r._rv = v);
+}
+const paidByRemark = r => !r.closed && remarkVerdict(r) === 'paid';
+
+function remarkBalance(r) {
+  if (r._rb !== undefined) return r._rb;
+  let bal = null;
+  if (!r.closed) (r.remarks || []).forEach(n => { const b = readRemark(n.text).balances; if (b.length) bal = b[b.length - 1]; });
+  return (r._rb = bal);
+}
+
+function remarkStated(r) {
+  if (r._rs !== undefined) return r._rs;
+  if (r.closed) return (r._rs = 0);
+  const recorded = new Set((r.receipts || []).map(v => Math.round(v)));
+  const seen = new Set();
+  (r.remarks || []).forEach(n => readRemark(n.text).received.forEach(v => {
+    const x = Math.round(v);
+    if (!recorded.has(x)) seen.add(x);
+  }));
+  let said = 0; seen.forEach(v => said += v);
+  return (r._rs = said);
+}
+
+function remarkReceived(r) {
+  if (r._rr !== undefined) return r._rr;
+  if (r.closed) return (r._rr = 0);
+  let extra = remarkStated(r);
+  if (r.amount) extra = Math.min(extra, Math.max((Number(r.amount) || 0) - (Number(r.received) || 0), 0));
+  return (r._rr = Math.round(extra));
+}
 
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function weekOf(r) {
@@ -488,10 +597,16 @@ function weekOf(r) {
 
 function outOf(r) {
   if (r.closed) return 0;
-  return Number(r.outstanding) || 0;
+  const baseOut = Number(r.outstanding) || 0;
+  if (!state.useRemarks) return baseOut;
+  if (paidByRemark(r)) return 0;
+  const calc = r.amount ? Math.max(baseOut - remarkReceived(r), 0) : null;
+  const bal  = remarkBalance(r);
+  if (bal !== null) return calc !== null ? Math.min(bal, calc) : bal;
+  return calc !== null ? calc : baseOut;
 }
 
-const openRows = () => DATA.rows.filter(r => !r.closed);
+const openRows = () => DATA.rows.filter(r => !r.closed && !(state.useRemarks && paidByRemark(r)));
 
 async function dailyToken(pass) {
   const day = new Date().toISOString().slice(0, 10);
@@ -672,6 +787,7 @@ function hero() {
 
   const parties = new Set(all.map(r => r.party.trim().toUpperCase())).size;
   const over30  = all.filter(r => r.ageDays !== null && r.ageDays > 30);
+  const noAmt   = all.filter(r => !r.amount);
 
   return `<section class="hero"><div class="wrap"><div class="hero-grid">
     <div>
@@ -680,6 +796,7 @@ function hero() {
       <p class="hero-note">
         <b>${all.length}</b> open bills across <b>${parties}</b> parties.
         <b>${compact(sum(over30, r => outOf(r)))}</b> of it is more than 30 days past due.
+        ${noAmt.length ? `<b>${noAmt.length}</b> item${noAmt.length > 1 ? 's have' : ' has'} no invoice value filled in the sheet.` : ''}
       </p>
     </div>
     <div>
@@ -705,6 +822,7 @@ function controls(rows) {
     <select id="week">${opt('', 'Any bill week', state.week)}${weeks.map(w => opt(w.id, w.label, state.week)).join('')}</select>
     <select id="sort">${opt('out', 'Biggest amount first', state.sort)}${opt('age', 'Oldest first', state.sort)}${opt('party', 'Party A to Z', state.sort)}</select>
     <button class="ghost" id="grp" aria-pressed="${state.group}">Group by party</button>
+    <button class="ghost" id="rem" aria-pressed="${state.useRemarks}" title="Counts figures like '7 LAK AAYE HAI' as money received">Count remark amounts</button>
     <span class="spacer"></span>
     <span class="count">${rows.length} shown · ${compact(sum(rows, r => outOf(r)))}</span>
   </div>`;
@@ -725,8 +843,9 @@ function ledger(rows) {
 }
 
 function entry(r) {
-  const outs = outOf(r);
-  const late = r.ageDays !== null && r.ageDays > 30;
+  const outs  = outOf(r);
+  const extra = state.useRemarks ? remarkReceived(r) : 0;
+  const late  = r.ageDays !== null && r.ageDays > 30;
   const ageTxt = r.ageDays === null ? 'No due date in sheet'
     : r.ageDays < 0 ? Math.abs(r.ageDays) + ' days left to pay'
     : r.ageDays + ' days past due';
@@ -748,7 +867,7 @@ function entry(r) {
 
   const notes = r.remarks.length
     ? r.remarks.map(n => `<div class="note"><span class="st">${esc(n.stage)}</span>
-        <span class="tx">${esc(n.text)}${n.date ? `<span class="dt">${esc(n.date)}</span>` : ''}</span></div>`).join('')
+        <span class="tx">${readRemark(n.text).html}${n.date ? `<span class="dt">${esc(n.date)}</span>` : ''}</span></div>`).join('')
     : '<div class="none">No follow-up remark has been written for this one yet.</div>';
 
   const money = r.closed
@@ -758,10 +877,11 @@ function entry(r) {
     : r.amount
     ? `<div class="mrow"><span>Invoice total</span><b>${inr(r.amount)}</b></div>
        <div class="mrow ${r.received ? 'got' : ''}"><span>Received</span><b>${r.received ? inr(r.received) : '—'}</b></div>
+       ${extra ? `<div class="mrow said"><span>In remarks</span><b>−${inr(extra)}</b></div>` : ''}
        <div class="mrow bal"><span>Outstanding</span><b class="${late ? 'late' : ''}">${inr(outs)}</b></div>`
     : `<div class="mrow miss"><span>Invoice total</span><b>Not filled in sheet</b></div>
        <div class="mrow ${r.received ? 'got' : ''}"><span>Received</span><b>${r.received ? inr(r.received) : '—'}</b></div>
-       <div class="mrow bal"><span>Outstanding</span><b class="${late ? 'late' : ''}">—</b></div>`;
+       <div class="mrow bal"><span>Outstanding</span><b class="${late ? 'late' : ''}">${state.useRemarks && remarkBalance(r) !== null ? inr(outs) : '—'}</b></div>`;
 
   const encData = encodeURIComponent(JSON.stringify({
     src: r.src,
@@ -769,6 +889,7 @@ function entry(r) {
     keys: r.mergedKeys || [r.key],
     party: r.party,
     invoice: r.invoice,
+    outstanding: outs,
     stage: r.stage || (STAGE_OPTIONS[r.src] && STAGE_OPTIONS[r.src][0].id) || ''
   }));
 
@@ -778,7 +899,9 @@ function entry(r) {
       <div class="meta">${meta}</div>
       <div class="meta">${ref}</div>
     </div>
-    <div class="money">${money}</div>
+    <div class="money">${money}
+      ${extra ? '<div class="mrow said"><span>Note</span><b>Read from remarks, not recorded</b></div>' : ''}
+    </div>
     <div class="state">
       <span class="pill ${r.closed ? 'done' : pillCls}">${r.closed ? 'Paid in full' + (r.paidOn ? ' on ' + esc(r.paidOn) : '') : esc(ageTxt)}</span>
       <div class="step">${esc(r.stageLabel)}${r.stagePlanned ? ' · planned ' + esc(r.stagePlanned) : ''}
@@ -958,6 +1081,9 @@ function wire() {
   const g = document.getElementById('grp');
   if (g) g.onclick = () => { state.group = !state.group; render(); };
 
+  const rm = document.getElementById('rem');
+  if (rm) rm.onclick = () => { state.useRemarks = !state.useRemarks; render(); };
+
   const so = document.getElementById('signout');
   if (so) so.onclick = signOut;
 
@@ -980,11 +1106,12 @@ document.getElementById('btnPrint').onclick = () => window.print();
 document.getElementById('btnCsv').onclick = () => {
   if (!DATA) return;
   const head = ['Source','Party','Contact','Phone','Sales person','Invoice / key','Invoice date',
-                'Due date','Invoice amount','Received (sheet)','Outstanding','Days past due',
+                'Due date','Invoice amount','Received (sheet)','Said in remarks','Outstanding','Days past due',
                 'Current step','Payment status','All remarks'];
   const cell = v => '"' + String(v == null ? '' : v).replace(/"/g,'""') + '"';
   const body = visible().map(r => [r.srcLabel, r.party, r.contact, r.phone, r.person,
-    r.invoice || r.key, r.invoiceDate, r.dueDate, r.amount, r.received, outOf(r),
+    r.invoice || r.key, r.invoiceDate, r.dueDate, r.amount, r.received,
+    state.useRemarks ? remarkStated(r) : 0, outOf(r),
     r.ageDays, r.stageLabel, r.paymentStatus,
     r.remarks.map(n => n.stage + ': ' + n.text).join(' | ')].map(cell).join(','));
   const blob = new Blob(['\uFEFF' + [head.map(cell).join(','), ...body].join('\n')],
