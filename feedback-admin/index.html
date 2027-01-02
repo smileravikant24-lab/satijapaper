@@ -149,11 +149,48 @@
     }
     .toast {
       position: fixed; bottom: 20px; right: 20px; background: #0f5132; color: #fff;
-      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 700;
-      box-shadow: 0 8px 20px rgba(0,0,0,.2); opacity: 0; pointer-events: none; transition: opacity .2s;
-      z-index: 99;
+      padding: 11px 16px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      box-shadow: 0 8px 20px rgba(0,0,0,.22); opacity: 0; pointer-events: none; transition: opacity .2s;
+      z-index: 99; max-width: 360px;
     }
     .toast.show { opacity: 1; }
+    .toast.low { background: #b42318; }
+
+    /* Cricbuzz-style Live pill & animations */
+    .live-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35);
+      background: rgba(22, 163, 74, .28); color: #fff; font-size: 11.5px; font-weight: 800;
+      cursor: pointer; font-family: inherit; letter-spacing: .04em; white-space: nowrap;
+    }
+    .live-pill.paused { background: rgba(255,255,255,.12); color: #e2e8f0; }
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #4ade80;
+      box-shadow: 0 0 0 0 rgba(74, 222, 128, .8); animation: livePulse 1.5s infinite;
+    }
+    .live-pill.paused .live-dot { background: #94a3b8; animation: none; box-shadow: none; }
+    @keyframes livePulse {
+      0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, .8); }
+      70% { box-shadow: 0 0 0 8px rgba(74, 222, 128, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
+    }
+    .live-stamp { font-size: 11px; color: #cde7da; font-weight: 600; white-space: nowrap; }
+    @keyframes flashGreen {
+      0% { background-color: #bbf7d0; }
+      100% { background-color: #ffffff; }
+    }
+    @keyframes flashRed {
+      0% { background-color: #fecaca; }
+      100% { background-color: #fff8f7; }
+    }
+    tbody tr.flash-ok { animation: flashGreen 2.8s ease-out; }
+    tbody tr.flash-low { animation: flashRed 3.4s ease-out; }
+    @keyframes kpiPop {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.12); color: #16a34a; }
+      100% { transform: scale(1); }
+    }
+    .kpi b.pop { animation: kpiPop .6s ease; }
   </style>
 </head>
 <body>
@@ -166,6 +203,10 @@
       </div>
     </div>
     <div class="top-actions">
+      <button type="button" class="live-pill" id="btnLive" title="Click to pause/resume live updates">
+        <span class="live-dot"></span><span id="liveText">LIVE</span>
+      </button>
+      <span class="live-stamp" id="liveStamp">Connecting…</span>
       <button class="btn" id="btnCsv">Download CSV</button>
       <button class="btn btn-white" id="btnRefresh">⟳ Refresh</button>
       <a class="btn" href="/dashboard/">← Dashboard</a>
@@ -238,16 +279,49 @@
     const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
     const auth = getAuth(app);
 
+    const POLL_MS = 4000;
     let allRows = [];
     let currentUser = null;
+    let lastRev = '';
+    let liveEnabled = true;
+    let polling = false;
+    let pollTimer = null;
+    let lastCheckedAt = 0;
+    let errBackoffMs = POLL_MS;
+    let flashIds = new Map(); // invoiceNo/id -> 'ok' | 'low'
+    const prevSubmittedMap = new Map();
     const $ = id => document.getElementById(id);
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-    function toast(msg) {
+    let toastTimer = null;
+    function toast(msg, isLow = false) {
       const t = $('toast');
       t.textContent = msg;
+      t.classList.toggle('low', !!isLow);
       t.classList.add('show');
-      setTimeout(() => t.classList.remove('show'), 2200);
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), isLow ? 4200 : 2800);
+    }
+
+    function updateLiveStamp() {
+      if (!liveEnabled) { $('liveStamp').textContent = 'Paused'; return; }
+      if (!lastCheckedAt) { $('liveStamp').textContent = 'Connecting…'; return; }
+      const secs = Math.max(0, Math.round((Date.now() - lastCheckedAt) / 1000));
+      $('liveStamp').textContent = secs < 2 ? 'Just now' : `Updated ${secs}s ago`;
+    }
+
+    function popKpi(id, nextVal) {
+      const el = $(id);
+      if (!el) return;
+      const str = String(nextVal);
+      if (el.textContent !== '—' && el.textContent !== str) {
+        el.textContent = str;
+        el.classList.remove('pop');
+        void el.offsetWidth;
+        el.classList.add('pop');
+      } else {
+        el.textContent = str;
+      }
     }
 
     function stars(n) {
@@ -287,7 +361,10 @@
         const badge = r.isLow
           ? '<span class="badge b-low">Low Rating</span>'
           : (r.submitted ? '<span class="badge b-ok">Received</span>' : '<span class="badge b-pend">Pending</span>');
-        return `<tr class="${r.isLow ? 'low-row' : ''}">
+        const rowKey = r.token || String(r.id);
+        const flashKind = flashIds.get(rowKey) || '';
+        const flashCls = flashKind === 'low' ? ' flash-low' : (flashKind === 'ok' ? ' flash-ok' : '');
+        return `<tr class="${(r.isLow ? 'low-row' : '') + flashCls}">
           <td><b>${esc(r.invoiceNo || '—')}</b><span class="sub">${esc(r.orderId || '—')}</span></td>
           <td><b>${esc(r.firmName || '—')}</b><span class="sub">${esc([r.customerName, r.areaName, r.phone].filter(Boolean).join(' · '))}</span></td>
           <td><b>${esc(r.refDate || '—')}</b><span class="sub">Order: ${esc(r.orderDate || '—')}</span></td>
@@ -317,44 +394,141 @@
       });
     }
 
-    async function loadData() {
-      $('errBox').style.display = 'none';
-      $('btnRefresh').disabled = true;
+    async function loadData(isAuto = false) {
+      if (polling) return;
+      const u = auth.currentUser || currentUser;
+      if (!u) {
+        if (!isAuto) {
+          $('errBox').textContent = 'Please sign in via Satija Paper Dashboard first.';
+          $('errBox').style.display = 'block';
+        }
+        return;
+      }
+      polling = true;
+      if (!isAuto) {
+        $('errBox').style.display = 'none';
+        $('btnRefresh').disabled = true;
+      }
       try {
-        const u = auth.currentUser || currentUser;
-        if (!u) throw new Error('Please sign in via Satija Paper Dashboard first.');
         const idToken = await u.getIdToken();
-        const res = await fetch(`${D1_API_URL}/?action=getFeedbackAdminData&status=all`, {
-          headers: { Authorization: `Bearer ${idToken}` }
+        const qs = new URLSearchParams({ action: 'getFeedbackAdminData', status: 'all' });
+        if (isAuto && lastRev) qs.set('since', lastRev);
+
+        const res = await fetch(`${D1_API_URL}/?${qs.toString()}`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+          cache: 'no-store'
         });
         const json = await res.json();
-        if (!res.ok || json.status !== 'success') throw new Error(json.message || `HTTP ${res.status}`);
+        if (!res.ok) throw new Error(json.message || `HTTP ${res.status}`);
+
+        errBackoffMs = POLL_MS;
+        lastCheckedAt = Date.now();
+        $('errBox').style.display = 'none';
+
+        if (json.status === 'unchanged') {
+          updateLiveStamp();
+          return;
+        }
+        if (json.status !== 'success') throw new Error(json.message || `HTTP ${res.status}`);
+
+        const nextRows = Array.isArray(json.rows) ? json.rows : [];
+        const hadBaseline = prevSubmittedMap.size > 0;
+        const newlySubmitted = [];
+        const newFlash = new Map();
+
+        nextRows.forEach(r => {
+          const key = r.token || String(r.id);
+          const wasSub = prevSubmittedMap.get(key);
+          if (hadBaseline && r.submitted && wasSub === false) {
+            newlySubmitted.push(r);
+            newFlash.set(key, r.isLow ? 'low' : 'ok');
+          } else if (hadBaseline && wasSub === undefined) {
+            newFlash.set(key, r.isLow ? 'low' : 'ok');
+          }
+          prevSubmittedMap.set(key, !!r.submitted);
+        });
 
         const s = json.summary || {};
-        $('kTotal').textContent = s.total ?? 0;
-        $('kReceived').textContent = s.received ?? 0;
-        $('kPending').textContent = s.pending ?? 0;
-        $('kLow').textContent = s.lowRatings ?? 0;
-        $('kDel').textContent = s.avgDelivery ? `${s.avgDelivery} ★` : '—';
-        $('kQual').textContent = s.avgQuality ? `${s.avgQuality} ★` : '—';
-        $('kRate').textContent = `${s.responseRate ?? 0}%`;
+        popKpi('kTotal', s.total ?? 0);
+        popKpi('kReceived', s.received ?? 0);
+        popKpi('kPending', s.pending ?? 0);
+        popKpi('kLow', s.lowRatings ?? 0);
+        popKpi('kDel', s.avgDelivery ? `${s.avgDelivery} ★` : '—');
+        popKpi('kQual', s.avgQuality ? `${s.avgQuality} ★` : '—');
+        popKpi('kRate', `${s.responseRate ?? 0}%`);
 
-        allRows = Array.isArray(json.rows) ? json.rows : [];
+        lastRev = json.rev || '';
+        allRows = nextRows;
+        flashIds = newFlash;
         render();
+        updateLiveStamp();
+
+        if (newFlash.size > 0) {
+          setTimeout(() => { flashIds.clear(); }, 3600);
+        }
+        if (newlySubmitted.length === 1) {
+          const n = newlySubmitted[0];
+          toast(
+            `${n.isLow ? '⚠ Low rating' : '★ New feedback'}: ${n.firmName || n.invoiceNo} (${n.deliveryRating}★ / ${n.qualityRating}★)`,
+            n.isLow
+          );
+        } else if (newlySubmitted.length > 1) {
+          toast(`★ ${newlySubmitted.length} new feedbacks received!`, newlySubmitted.some(x => x.isLow));
+        }
       } catch (err) {
-        $('errBox').textContent = err.message || String(err);
-        $('errBox').style.display = 'block';
-        $('tbody').innerHTML = `<tr><td colspan="8" style="text-align:center;padding:30px;color:#991b1b;">Could not load data.</td></tr>`;
+        errBackoffMs = Math.min(20000, errBackoffMs * 2);
+        if (!isAuto || !allRows.length) {
+          $('errBox').textContent = err.message || String(err);
+          $('errBox').style.display = 'block';
+        }
+        if (!allRows.length) {
+          $('tbody').innerHTML = `<tr><td colspan="8" style="text-align:center;padding:30px;color:#991b1b;">Could not load data.</td></tr>`;
+        }
       } finally {
-        $('btnRefresh').disabled = false;
+        polling = false;
+        if (!isAuto) $('btnRefresh').disabled = false;
       }
     }
+
+    function scheduleNextPoll(delayMs) {
+      if (pollTimer) clearTimeout(pollTimer);
+      if (!liveEnabled || !currentUser) return;
+      pollTimer = setTimeout(async () => {
+        if (document.visibilityState === 'visible' && liveEnabled && currentUser) {
+          await loadData(true);
+        }
+        scheduleNextPoll(errBackoffMs);
+      }, delayMs);
+    }
+
+    $('btnLive').onclick = () => {
+      liveEnabled = !liveEnabled;
+      $('btnLive').classList.toggle('paused', !liveEnabled);
+      $('liveText').textContent = liveEnabled ? 'LIVE' : 'PAUSED';
+      updateLiveStamp();
+      if (liveEnabled) {
+        errBackoffMs = POLL_MS;
+        loadData(true);
+        scheduleNextPoll(POLL_MS);
+      } else if (pollTimer) {
+        clearTimeout(pollTimer);
+      }
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && liveEnabled && currentUser) {
+        loadData(true);
+        scheduleNextPoll(POLL_MS);
+      }
+    });
+
+    setInterval(updateLiveStamp, 1000);
 
     $('searchInp').oninput = render;
     $('statusSel').onchange = render;
     $('fromInp').onchange = render;
     $('toInp').onchange = render;
-    $('btnRefresh').onclick = loadData;
+    $('btnRefresh').onclick = () => { lastRev = ''; loadData(false); };
 
     $('btnCsv').onclick = () => {
       const rows = filteredRows();
@@ -378,7 +552,7 @@
     onAuthStateChanged(auth, user => {
       if (user) {
         currentUser = user;
-        loadData();
+        loadData(false).then(() => scheduleNextPoll(POLL_MS));
       } else if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
         $('errBox').textContent = 'Please open this page through Satija Paper Dashboard so your login session is active.';
         $('errBox').style.display = 'block';
