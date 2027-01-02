@@ -892,6 +892,31 @@ function renderGroupedByDate(container, items, cardFn) {
   });
 }
 
+function renderGroupedByFreq(container, items, cardFn) {
+  const ORDER = ['D', 'W', 'F', 'M', 'E1', 'E2', 'Q', 'Y'];
+  const rank = f => {
+    const u = String(f || '').trim().toUpperCase();
+    const idx = ORDER.indexOf(u);
+    if (idx !== -1) return idx;
+    if (/^[MD]\d+-\d+$/.test(u)) return 3.5;
+    return 99;
+  };
+  const groups = new Map();
+  items.forEach(t => {
+    const key = String(t.freq || '').trim().toUpperCase() || 'OTHER';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  });
+  [...groups.entries()]
+    .sort((a, b) => (rank(a[0]) - rank(b[0])) || a[0].localeCompare(b[0]))
+    .forEach(([freq, list]) => {
+      const label = freq === 'OTHER' ? 'Other' : formatFreq(freq);
+      container.insertAdjacentHTML('beforeend',
+        '<div class="date-subhead">' + escHtml(label) + ' <span class="date-count">(' + list.length + ')</span></div>');
+      list.forEach(t => container.appendChild(cardFn(t)));
+    });
+}
+
 // ------------------------------------------------------------
 // LOCAL CACHE — show last-known data instantly on open, then
 // silently refresh from the server in the background.
@@ -1616,7 +1641,7 @@ function renderDiagnoseView(app) {
   const d = diagnoseCache;
 
   // --- Code version check ---
-  const expectedVersion = '2027-01-02-add-task1';
+  const expectedVersion = '2027-01-02-done-freq1';
   const versionOk = d.codeVersion === expectedVersion;
   app.insertAdjacentHTML('beforeend',
     '<div class="card" style="border-left-color:' + (versionOk ? 'var(--green)' : 'var(--red)') + ';">' +
@@ -2076,7 +2101,7 @@ function userGroupTile(group, mode) {
   } else if (mode === 'rejected') {
     group.tasks.forEach(t => body.appendChild(rejectedTaskCard(t)));
   } else if (mode === 'done') {
-    group.tasks.forEach(t => body.appendChild(doneTaskCard(t)));
+    renderGroupedByFreq(body, group.tasks, (t) => doneTaskCard(t));
   } else {
     group.tasks.forEach(t => body.appendChild(adminTaskCard(t)));
   }
