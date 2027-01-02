@@ -86,11 +86,22 @@
       margin-bottom: 16px;
     }
     .kpi {
-      background: #fff; border: 1px solid #d9e2dd; border-radius: 12px;
+      background: #fff; border: 1.5px solid #d9e2dd; border-radius: 12px;
       padding: 13px 15px; box-shadow: 0 2px 8px rgba(15, 81, 50, .05);
+      text-align: left; font-family: inherit; width: 100%;
+      cursor: pointer; transition: transform .12s ease, border-color .15s, box-shadow .15s, background .15s;
+      position: relative;
     }
+    .kpi:hover { transform: translateY(-2px); border-color: #0f5132; box-shadow: 0 6px 16px rgba(15, 81, 50, .12); }
+    .kpi:active { transform: translateY(0); }
+    .kpi:focus-visible { outline: 3px solid #16a34a; outline-offset: 2px; }
+    .kpi.active { border-color: #0f5132; background: #f2fbf6; box-shadow: 0 0 0 2px rgba(15, 81, 50, .14); }
+    .kpi.warn.active { border-color: #b45309; background: #fffbeb; box-shadow: 0 0 0 2px rgba(180, 83, 9, .14); }
+    .kpi.bad.active { border-color: #b42318; background: #fef2f2; box-shadow: 0 0 0 2px rgba(180, 35, 24, .14); }
+    .kpi.good.active { border-color: #0f766e; background: #f0fdfa; box-shadow: 0 0 0 2px rgba(15, 118, 110, .14); }
     .kpi span { display: block; font-size: 11px; font-weight: 700; color: #5c6b63; text-transform: uppercase; letter-spacing: .04em; }
     .kpi b { display: block; font-size: 24px; font-weight: 900; margin-top: 4px; color: #0f5132; }
+    .kpi small { display: block; font-size: 10.5px; color: #7b8a82; margin-top: 4px; font-weight: 600; }
     .kpi.warn b { color: #b45309; }
     .kpi.bad b { color: #b42318; }
     .kpi.good b { color: #0f766e; }
@@ -214,14 +225,28 @@
   </header>
 
   <main class="main">
-    <section class="kpis">
-      <div class="kpi"><span>Total Invoices</span><b id="kTotal">—</b></div>
-      <div class="kpi good"><span>Received</span><b id="kReceived">—</b></div>
-      <div class="kpi warn"><span>Pending</span><b id="kPending">—</b></div>
-      <div class="kpi bad"><span>Low Ratings (1–2★)</span><b id="kLow">—</b></div>
-      <div class="kpi"><span>Avg Delivery</span><b id="kDel">—</b></div>
-      <div class="kpi"><span>Avg Quality</span><b id="kQual">—</b></div>
-      <div class="kpi"><span>Response Rate</span><b id="kRate">—</b></div>
+    <section class="kpis" role="region" aria-label="Feedback summary filters">
+      <button type="button" class="kpi active" data-filter="all" aria-pressed="true" aria-label="Show all invoices">
+        <span>Total Invoices</span><b id="kTotal">—</b><small>Show all</small>
+      </button>
+      <button type="button" class="kpi good" data-filter="received" aria-pressed="false" aria-label="Filter received feedback">
+        <span>Received</span><b id="kReceived">—</b><small>View received</small>
+      </button>
+      <button type="button" class="kpi warn" data-filter="pending" aria-pressed="false" aria-label="Filter pending feedback">
+        <span>Pending</span><b id="kPending">—</b><small>View pending</small>
+      </button>
+      <button type="button" class="kpi bad" data-filter="low" aria-pressed="false" aria-label="Filter low ratings 1 to 2 stars">
+        <span>Low Ratings (1–2★)</span><b id="kLow">—</b><small>Needs follow-up</small>
+      </button>
+      <button type="button" class="kpi" data-filter="received" data-sort="del_asc" aria-pressed="false" aria-label="Sort received feedback by delivery rating">
+        <span>Avg Delivery</span><b id="kDel">—</b><small>Sort by delivery</small>
+      </button>
+      <button type="button" class="kpi" data-filter="received" data-sort="qual_asc" aria-pressed="false" aria-label="Sort received feedback by quality rating">
+        <span>Avg Quality</span><b id="kQual">—</b><small>Sort by quality</small>
+      </button>
+      <button type="button" class="kpi" data-filter="all" data-sort="" aria-pressed="false" aria-label="Show all invoices sorted by latest date">
+        <span>Response Rate</span><b id="kRate">—</b><small>Reset filters</small>
+      </button>
     </section>
 
     <section class="card">
@@ -282,6 +307,7 @@
     const POLL_MS = 4000;
     let allRows = [];
     let currentUser = null;
+    let currentSort = '';
     let lastRev = '';
     let liveEnabled = true;
     let polling = false;
@@ -336,7 +362,7 @@
       const from = $('fromInp').value;
       const to = $('toInp').value;
 
-      return allRows.filter(r => {
+      const list = allRows.filter(r => {
         if (st === 'pending' && r.submitted) return false;
         if (st === 'received' && !r.submitted) return false;
         if (st === 'low' && !r.isLow) return false;
@@ -348,9 +374,34 @@
         }
         return true;
       });
+      if (currentSort === 'del_asc') {
+        list.sort((a, b) => (a.deliveryRating || 99) - (b.deliveryRating || 99));
+      } else if (currentSort === 'qual_asc') {
+        list.sort((a, b) => (a.qualityRating || 99) - (b.qualityRating || 99));
+      }
+      return list;
+    }
+
+    function syncKpiActiveState() {
+      const st = $('statusSel').value;
+      document.querySelectorAll('.kpi[data-filter]').forEach(btn => {
+        const bf = btn.dataset.filter;
+        const bs = btn.dataset.sort;
+        let isActive = false;
+        if (bs) {
+          isActive = (st === bf && currentSort === bs);
+        } else if (bs === '') {
+          isActive = false; // Response Rate acts as reset
+        } else {
+          isActive = (st === bf && !currentSort);
+        }
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', String(isActive));
+      });
     }
 
     function render() {
+      syncKpiActiveState();
       const rows = filteredRows();
       $('countPill').textContent = `${rows.length} of ${allRows.length} shown`;
       if (!rows.length) {
@@ -525,10 +576,31 @@
     setInterval(updateLiveStamp, 1000);
 
     $('searchInp').oninput = render;
-    $('statusSel').onchange = render;
+    $('statusSel').onchange = () => { currentSort = ''; render(); };
     $('fromInp').onchange = render;
     $('toInp').onchange = render;
     $('btnRefresh').onclick = () => { lastRev = ''; loadData(false); };
+
+    document.querySelectorAll('.kpi[data-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const f = btn.dataset.filter || 'all';
+        const s = btn.dataset.sort;
+        $('statusSel').value = f;
+        if (s === '') {
+          currentSort = '';
+          $('searchInp').value = '';
+          $('fromInp').value = '';
+          $('toInp').value = '';
+        } else {
+          currentSort = s || '';
+        }
+        render();
+        const tbl = document.querySelector('.card');
+        if (tbl && window.innerWidth < 900) {
+          tbl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
 
     $('btnCsv').onclick = () => {
       const rows = filteredRows();
