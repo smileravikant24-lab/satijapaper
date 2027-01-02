@@ -266,6 +266,29 @@
   .group-body { border-top: 1px solid var(--line); padding: 4px 12px 10px; }
   .group.collapsed .group-body { display: none; }
 
+  /* --- Collapsible frequency sub-groups inside Done (undo) --- */
+  .freq-group {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 11px;
+    margin: 9px 0; overflow: hidden;
+  }
+  .freq-group-header {
+    padding: 10px 13px; display: flex; align-items: center; gap: 8px;
+    cursor: pointer; user-select: none;
+  }
+  .freq-group-header:hover { background: #F1EDE4; }
+  .freq-group-title {
+    flex: 1; font-size: 12px; font-weight: 800; color: var(--ink);
+    text-transform: uppercase; letter-spacing: .04em;
+  }
+  .freq-group-count {
+    font-size: 11px; font-weight: 700; background: #E7ECF4; color: var(--ink-light);
+    padding: 2px 9px; border-radius: 999px; flex-shrink: 0;
+  }
+  .freq-group-chevron { color: var(--muted); transition: transform .2s ease; flex-shrink: 0; }
+  .freq-group.collapsed .freq-group-chevron { transform: rotate(-90deg); }
+  .freq-group-body { border-top: 1px solid var(--line); padding: 2px 9px 8px; }
+  .freq-group.collapsed .freq-group-body { display: none; }
+
   .card {
     background: var(--card);
     border-radius: 12px;
@@ -907,14 +930,34 @@ function renderGroupedByFreq(container, items, cardFn) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(t);
   });
-  [...groups.entries()]
-    .sort((a, b) => (rank(a[0]) - rank(b[0])) || a[0].localeCompare(b[0]))
-    .forEach(([freq, list]) => {
-      const label = freq === 'OTHER' ? 'Other' : formatFreq(freq);
-      container.insertAdjacentHTML('beforeend',
-        '<div class="date-subhead">' + escHtml(label) + ' <span class="date-count">(' + list.length + ')</span></div>');
-      list.forEach(t => container.appendChild(cardFn(t)));
-    });
+  const sorted = [...groups.entries()]
+    .sort((a, b) => (rank(a[0]) - rank(b[0])) || a[0].localeCompare(b[0]));
+
+  sorted.forEach(([freq, list]) => {
+    const label = freq === 'OTHER' ? 'Other' : formatFreq(freq);
+    const wrap = document.createElement('div');
+    const autoOpen = (adminFilter !== 'All') || (sorted.length === 1);
+    wrap.className = 'freq-group' + (autoOpen ? '' : ' collapsed');
+
+    const header = document.createElement('div');
+    header.className = 'freq-group-header';
+    header.innerHTML =
+      '<div class="freq-group-title">' + escHtml(label) + '</div>' +
+      '<div class="freq-group-count">' + list.length + '</div>' +
+      '<div class="freq-group-chevron">▾</div>';
+    header.onclick = (e) => {
+      e.stopPropagation();
+      wrap.classList.toggle('collapsed');
+    };
+
+    const body = document.createElement('div');
+    body.className = 'freq-group-body';
+    list.forEach(t => body.appendChild(cardFn(t)));
+
+    wrap.appendChild(header);
+    wrap.appendChild(body);
+    container.appendChild(wrap);
+  });
 }
 
 // ------------------------------------------------------------
