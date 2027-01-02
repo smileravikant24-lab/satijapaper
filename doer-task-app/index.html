@@ -391,6 +391,37 @@
     display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
   }
   .btn-add-task:hover { background: var(--green-dark); }
+  .btn-remove-task {
+    background: #fff; color: var(--red); border: 1.5px solid #E8CFC7; border-radius: 999px;
+    padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .btn-remove-task:hover { background: #FBEFEC; }
+  .rt-controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .rt-controls input, .rt-controls select {
+    flex: 1 1 160px; font-family: inherit; font-size: 13px; color: var(--text);
+    background: var(--paper); border: 1.5px solid var(--line); border-radius: 9px;
+    padding: 8px 10px; outline: none;
+  }
+  .rt-list {
+    max-height: 50vh; overflow-y: auto; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--paper); padding: 6px;
+  }
+  .rt-row {
+    display: flex; align-items: center; gap: 10px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 9px; padding: 10px 11px; margin-bottom: 6px;
+  }
+  .rt-row:last-child { margin-bottom: 0; }
+  .rt-info { flex: 1; min-width: 0; }
+  .rt-task { font-size: 13.5px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .rt-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .rt-del-btn {
+    background: var(--red); color: #fff; border: none; border-radius: 8px;
+    padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+  }
+  .rt-del-btn:hover { opacity: .9; }
+  .rt-del-btn:disabled { opacity: .55; cursor: default; }
+  .rt-count { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
   .modal-backdrop {
     position: fixed; inset: 0; background: rgba(20, 28, 44, 0.55);
     display: none; align-items: center; justify-content: center;
@@ -526,6 +557,28 @@
   </div>
 </div>
 
+<div id="removeTaskModal" class="modal-backdrop" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="removeTaskTitle" style="max-width:560px;">
+    <div class="modal-head">
+      <h2 id="removeTaskTitle">Remove Task</h2>
+      <button type="button" class="modal-close" id="removeTaskClose" aria-label="Close">×</button>
+    </div>
+    <div class="form-hint" style="margin:0 0 10px;">
+      Task <b>Status = Removed</b> mark hota hai (row delete nahi hoti, purani history safe rehti hai).
+    </div>
+    <div class="rt-controls">
+      <input type="search" id="rtSearch" placeholder="Search task, name, email, dept…">
+      <select id="rtUserFilter"><option value="All">All users</option></select>
+    </div>
+    <div class="rt-count" id="rtCount"></div>
+    <div class="rt-list" id="rtList"><div class="empty">Loading tasks…</div></div>
+    <div class="modal-err" id="rtErr"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn-cancel" id="rtCloseBtn">Close</button>
+    </div>
+  </div>
+</div>
+
 <div id="toastHost"></div>
 
 <script>
@@ -550,6 +603,8 @@ const APPROVER_EMAILS = ["pc@satijapaper.com"];
 const PERFORMANCE_VIEWER_EMAILS = ["mis@satijapaper.com"];
 // Accounts allowed to add new tasks directly from the UI into Task List.
 const TASK_CREATOR_EMAILS = ["pc@satijapaper.com", "mis@satijapaper.com", "ea@satijapaper.com"];
+// Accounts allowed to remove (deactivate) tasks directly from the UI.
+const TASK_REMOVER_EMAILS = ["mis@satijapaper.com", "ea@satijapaper.com"];
 const TOKEN_STORAGE_KEY = "doerAppIdToken";
 
 const FREQ_LABELS = {
@@ -578,7 +633,9 @@ let isAdmin = false;
 let isApprover = false;
 let canSeePerformance = false;
 let canAddTask = false;
+let canRemoveTask = false;
 let taskFormMetaCache = null;
+let manageTasksCache = null;
 let viewAsEmail = null;  // when admin views another user's tasks; null = own tasks
 let doersList = [];      // [{email, name}] — populated from adminSummary response
 
@@ -662,7 +719,9 @@ function signInWithToken(token) {
   isApprover = APPROVER_EMAILS.some(a => a.toLowerCase() === userEmail.toLowerCase());
   canSeePerformance = PERFORMANCE_VIEWER_EMAILS.some(a => a.toLowerCase() === userEmail.toLowerCase());
   canAddTask = TASK_CREATOR_EMAILS.some(a => a.toLowerCase() === userEmail.toLowerCase());
+  canRemoveTask = TASK_REMOVER_EMAILS.some(a => a.toLowerCase() === userEmail.toLowerCase());
   taskFormMetaCache = null;
+  manageTasksCache = null;
 
   document.getElementById('signedOut').style.display = 'none';
   document.getElementById('signedIn').style.display = 'block';
@@ -678,7 +737,8 @@ function signInWithToken(token) {
 function logout() {
   localStorage.removeItem(TOKEN_STORAGE_KEY);
   idToken = null; userEmail = null; isAdmin = false; isApprover = false;
-  canSeePerformance = false; canAddTask = false; taskFormMetaCache = null;
+  canSeePerformance = false; canAddTask = false; canRemoveTask = false;
+  taskFormMetaCache = null; manageTasksCache = null;
   viewAsEmail = null; doersList = [];
   if (window.google && google.accounts && google.accounts.id) {
     google.accounts.id.disableAutoSelect();
@@ -1093,14 +1153,18 @@ function renderDoerView() {
   app.insertAdjacentHTML('beforeend',
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px; flex-wrap:wrap;">' +
       (isAdmin && adminShowMyTasks ? '<button class="legend-btn" id="backToReviewBtn">← Back to Review Panel</button>' : '<span></span>') +
-      '<div style="display:flex; align-items:center; gap:10px;">' +
+      '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
         (canAddTask ? '<button type="button" class="btn-add-task" id="doerAddTaskBtn">+ Add Task</button>' : '') +
+        (canRemoveTask ? '<button type="button" class="btn-remove-task" id="doerRemoveTaskBtn">− Remove Task</button>' : '') +
         '<button class="legend-btn" id="doerRefreshBtn">⟳ Refresh</button>' +
       '</div>' +
     '</div>'
   );
   if (canAddTask) {
     document.getElementById('doerAddTaskBtn').onclick = () => openAddTaskModal(viewAsEmail || '');
+  }
+  if (canRemoveTask) {
+    document.getElementById('doerRemoveTaskBtn').onclick = () => openRemoveTaskModal(viewAsEmail || '');
   }
   if (isAdmin && adminShowMyTasks) {
     document.getElementById('backToReviewBtn').onclick = () => {
@@ -1486,8 +1550,9 @@ function renderAdminView() {
   app.insertAdjacentHTML('beforeend',
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px; flex-wrap:wrap;">' +
       '<button class="legend-btn" id="myTasksBtn">My Tasks →</button>' +
-      '<div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">' +
+      '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">' +
         (canAddTask ? '<button type="button" class="btn-add-task" id="adminAddTaskBtn">+ Add Task</button>' : '') +
+        (canRemoveTask ? '<button type="button" class="btn-remove-task" id="adminRemoveTaskBtn">− Remove Task</button>' : '') +
         (isApprover ? '<button class="legend-btn" id="diagnoseBtn">🔍 Diagnose</button>' : '') +
         '<button class="legend-btn" id="adminRefreshBtn">⟳ Refresh</button>' +
       '</div>' +
@@ -1495,6 +1560,9 @@ function renderAdminView() {
   );
   if (canAddTask) {
     document.getElementById('adminAddTaskBtn').onclick = () => openAddTaskModal(adminUserFilter !== 'All' ? adminUserFilter : '');
+  }
+  if (canRemoveTask) {
+    document.getElementById('adminRemoveTaskBtn').onclick = () => openRemoveTaskModal(adminUserFilter !== 'All' ? adminUserFilter : '');
   }
   document.getElementById('myTasksBtn').onclick = () => {
     adminShowMyTasks = true;
@@ -1684,7 +1752,7 @@ function renderDiagnoseView(app) {
   const d = diagnoseCache;
 
   // --- Code version check ---
-  const expectedVersion = '2027-01-02-m17-carry1';
+  const expectedVersion = '2027-01-02-remove-task1';
   const versionOk = d.codeVersion === expectedVersion;
   app.insertAdjacentHTML('beforeend',
     '<div class="card" style="border-left-color:' + (versionOk ? 'var(--green)' : 'var(--red)') + ';">' +
@@ -2534,6 +2602,162 @@ function closeAddTaskModal() {
       saveBtn.textContent = 'Save Task';
     }
   };
+})();
+
+// ------------------------------------------------------------
+// REMOVE TASK MODAL (mis@, ea@ only — soft-deactivates via Status column)
+// ------------------------------------------------------------
+function closeRemoveTaskModal() {
+  const modal = document.getElementById('removeTaskModal');
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
+function populateRemoveUserFilter(tasks, preselectEmail) {
+  const sel = document.getElementById('rtUserFilter');
+  const prev = preselectEmail || sel.value || 'All';
+  const byEmail = {};
+  (tasks || []).forEach(t => {
+    const em = String(t.email || '').trim().toLowerCase();
+    if (em && !byEmail[em]) byEmail[em] = t.name || em;
+  });
+  const users = Object.keys(byEmail).sort((a, b) => String(byEmail[a]).localeCompare(String(byEmail[b])));
+  let html = '<option value="All">All users (' + (tasks || []).length + ')</option>';
+  users.forEach(em => {
+    const cnt = tasks.filter(t => String(t.email || '').toLowerCase() === em).length;
+    const isSel = prev && prev.toLowerCase() === em ? ' selected' : '';
+    html += '<option value="' + escHtml(em) + '"' + isSel + '>' + escHtml(byEmail[em]) + ' (' + cnt + ')</option>';
+  });
+  sel.innerHTML = html;
+}
+
+function renderRemoveTaskList() {
+  const listEl = document.getElementById('rtList');
+  const countEl = document.getElementById('rtCount');
+  const q = document.getElementById('rtSearch').value.trim().toLowerCase();
+  const userF = document.getElementById('rtUserFilter').value;
+  const all = Array.isArray(manageTasksCache) ? manageTasksCache : [];
+
+  const filtered = all.filter(t => {
+    if (userF !== 'All' && String(t.email || '').toLowerCase() !== userF.toLowerCase()) return false;
+    if (q) {
+      const hay = [t.task, t.name, t.email, t.dept, t.freq, formatFreq(t.freq), 'row ' + t.row].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  countEl.textContent = filtered.length + ' of ' + all.length + ' active task(s)';
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<div class="empty">No matching active tasks.</div>';
+    return;
+  }
+
+  listEl.innerHTML = '';
+  filtered.forEach(t => {
+    const row = document.createElement('div');
+    row.className = 'rt-row';
+
+    const info = document.createElement('div');
+    info.className = 'rt-info';
+    info.innerHTML =
+      '<div class="rt-task">' + escHtml(t.task) +
+        (t.freq ? '<span class="freq-tag">' + escHtml(formatFreq(t.freq)) + '</span>' : '') +
+      '</div>' +
+      '<div class="rt-meta">' + escHtml(t.name || t.email) +
+        (t.dept ? ' • ' + escHtml(t.dept) : '') +
+        (t.startDate ? ' • From ' + escHtml(t.startDate) : '') +
+        ' • Row ' + escHtml(String(t.row)) +
+      '</div>';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rt-del-btn';
+    btn.textContent = 'Remove';
+    btn.onclick = () => confirmAndRemoveTask(t, btn);
+
+    row.appendChild(info);
+    row.appendChild(btn);
+    listEl.appendChild(row);
+  });
+}
+
+async function confirmAndRemoveTask(t, btn) {
+  const errEl = document.getElementById('rtErr');
+  errEl.style.display = 'none';
+  const ok = confirm(
+    'Remove this task from active list?\n\n' +
+    'Task: ' + t.task + '\n' +
+    'User: ' + (t.name || t.email) + '\n' +
+    'Freq: ' + formatFreq(t.freq) + ' (Row ' + t.row + ')\n\n' +
+    'Note: Row delete nahi hogi, Status = "Removed" mark hoga (history safe rahegi).'
+  );
+  if (!ok) return;
+
+  btn.disabled = true;
+  btn.textContent = 'Removing…';
+
+  try {
+    const res = await callApi('removeTask', { row: t.row, task: t.task });
+    manageTasksCache = (manageTasksCache || []).filter(x => Number(x.row) !== Number(t.row));
+    populateRemoveUserFilter(manageTasksCache);
+    renderRemoveTaskList();
+    toast(
+      'Task removed (' + (res.name || res.email || t.task) + ')' +
+      (res.rebuilt ? '' : ' — refresh in a minute'),
+      'success'
+    );
+    if (isAdmin && !adminShowMyTasks) loadAdminView(false);
+    else loadDoerView(false);
+  } catch (err) {
+    const msg = String((err && err.message) || err || '');
+    errEl.textContent = /unknown action/i.test(msg)
+      ? 'Backend Code.gs purana hai — naya Code.gs deploy karein.'
+      : msg;
+    errEl.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = 'Remove';
+  }
+}
+
+async function openRemoveTaskModal(preselectEmail) {
+  if (!canRemoveTask) return;
+  const modal = document.getElementById('removeTaskModal');
+  const listEl = document.getElementById('rtList');
+  const errEl = document.getElementById('rtErr');
+  const countEl = document.getElementById('rtCount');
+  errEl.style.display = 'none';
+  errEl.textContent = '';
+  document.getElementById('rtSearch').value = '';
+  countEl.textContent = '';
+  listEl.innerHTML = '<div class="empty">Loading active tasks…</div>';
+
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden', 'false');
+
+  try {
+    const res = await callApi('taskListForManage');
+    manageTasksCache = Array.isArray(res.tasks) ? res.tasks : [];
+    populateRemoveUserFilter(manageTasksCache, preselectEmail || 'All');
+    renderRemoveTaskList();
+    setTimeout(() => document.getElementById('rtSearch').focus(), 60);
+  } catch (err) {
+    const msg = String((err && err.message) || err || '');
+    listEl.innerHTML = '<div class="empty">Could not load task list.</div>';
+    errEl.textContent = /unknown action/i.test(msg)
+      ? 'Backend Code.gs purana hai — naya Code.gs deploy karein taaki Remove Task kaam kare.'
+      : msg;
+    errEl.style.display = 'block';
+  }
+}
+
+(function wireRemoveTaskModal() {
+  const modal = document.getElementById('removeTaskModal');
+  document.getElementById('removeTaskClose').onclick = closeRemoveTaskModal;
+  document.getElementById('rtCloseBtn').onclick = closeRemoveTaskModal;
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeRemoveTaskModal(); });
+  document.getElementById('rtSearch').oninput = renderRemoveTaskList;
+  document.getElementById('rtUserFilter').onchange = renderRemoveTaskList;
 })();
 </script>
 </body>
