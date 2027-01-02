@@ -313,7 +313,7 @@
             <tr>
               <th>Invoice / Order</th>
               <th>Firm &amp; Contact</th>
-              <th>Dates (BF / I)</th>
+              <th>Dates</th>
               <th>Status</th>
               <th>Delivery</th>
               <th>Quality</th>
@@ -462,7 +462,7 @@
         return `<tr class="${(r.isLow ? 'low-row' : '') + flashCls}">
           <td data-label="Invoice"><div><b>${esc(r.invoiceNo || '—')}</b><span class="sub">${esc(r.orderId || '—')}</span></div></td>
           <td data-label="Firm"><div><b>${esc(r.firmName || '—')}</b><span class="sub">${esc([r.customerName, r.areaName, r.phone].filter(Boolean).join(' · '))}</span></div></td>
-          <td data-label="Date (BF)"><div><b>${esc(r.refDate || '—')}</b><span class="sub">Order: ${esc(r.orderDate || '—')}</span></div></td>
+          <td data-label="Dates"><div><span class="sub" style="margin-top:0;">Delivery: <b style="color:#102018;">${esc(r.refDate || '—')}</b></span><span class="sub">Order: ${esc(r.orderDate || '—')}</span></div></td>
           <td data-label="Status"><div>${badge}${r.submittedAt ? `<span class="sub">${esc(r.submittedAt)}</span>` : ''}</div></td>
           <td data-label="Delivery">${stars(r.deliveryRating)}</td>
           <td data-label="Quality">${stars(r.qualityRating)}</td>
@@ -648,7 +648,7 @@
 
     $('btnCsv').onclick = () => {
       const rows = filteredRows();
-      const head = ['Invoice No','Order ID','Firm Name','Area','Customer','Phone','Order Date','Invoice Date (BF)','Invoice Amount','Status','Delivery Rating','Quality Rating','Comments','Submitted At','Feedback URL'];
+      const head = ['Invoice No','Order ID','Firm Name','Area','Customer','Phone','Order Date','Delivery Date','Invoice Amount','Status','Delivery Rating','Quality Rating','Comments','Submitted At','Feedback URL'];
       const cell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
       const csv = [
         head.map(cell).join(','),
