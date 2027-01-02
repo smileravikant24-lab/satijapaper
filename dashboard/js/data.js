@@ -23,6 +23,10 @@ export const DB = [
      dashOld:"https://satijapaper.com/crm_old_dashboard/"
    },
    links:{dash:1,dashOld:1}},
+  {cat:"Sales",name:"Customer Feedback",
+   pc:"Ms. Richa",solver:"Mr. Pranav/Mr. Mukesh",exec:"Sales Team",
+   urls:{dash:"https://satijapaper.com/feedback-admin/"},
+   links:{dash:1}},
   {cat:"Sales",name:"Price List",
    pc:"Ms. Richa",solver:"Mr. Pranav",exec:"Mr. Mukesh",links:{sheet:1,aiqa:1}},
   {cat:"Sales",name:"Next Week/ Day Marketing Plan",

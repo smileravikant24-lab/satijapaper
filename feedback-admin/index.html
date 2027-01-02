@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customer Feedback Dashboard — Satija Paper</title>
+  <link rel="icon" type="image/png" href="/dashboard/logo.png" />
+
+  <!-- Auth Verification Gate -->
+  <script>
+    (function () {
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') return;
+      const TICKET_MAX_AGE_MS = 60 * 1000;
+      const DASHBOARD_URL = "https://satijapaper.com/dashboard/";
+      if (sessionStorage.getItem('sp_feedback_admin_authorized') === 'true') return;
+
+      let authorized = false;
+      try {
+        const raw = localStorage.getItem('sp_wms_access_ticket');
+        if (raw) {
+          const t = JSON.parse(raw);
+          if (t && t.t && (Date.now() - t.t < TICKET_MAX_AGE_MS)) {
+            authorized = true;
+            localStorage.removeItem('sp_wms_access_ticket');
+          }
+        }
+      } catch (e) {}
+
+      if (!authorized) {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const tok = params.get('auth_ticket');
+          if (tok) {
+            const parts = atob(decodeURIComponent(tok)).split(':');
+            const ts = parseInt(parts[0], 10);
+            if (ts && (Date.now() - ts < TICKET_MAX_AGE_MS)) authorized = true;
+          }
+        } catch (e) {}
+      }
+
+      if (authorized) {
+        sessionStorage.setItem('sp_feedback_admin_authorized', 'true');
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, document.title, window.location.pathname);
+        }
+      } else {
+        document.documentElement.style.display = 'none';
+        window.location.replace(DASHBOARD_URL);
+      }
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Inter', sans-serif; background: #f3f6f4; color: #102018; }
+    .topbar {
+      background: linear-gradient(90deg, #0f5132 0%, #146c43 100%);
+      color: #fff; padding: 14px 22px; display: flex; align-items: center;
+      justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      position: sticky; top: 0; z-index: 40; box-shadow: 0 4px 16px rgba(15, 81, 50, .18);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 38px; height: 38px; border-radius: 10px; background: #fff; padding: 2px; object-fit: contain; }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 800; }
+    .brand p { margin: 2px 0 0; font-size: 11px; color: #cde7da; font-weight: 600; }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      padding: 8px 13px; border-radius: 9px; border: 1px solid rgba(255,255,255,.3);
+      background: rgba(255,255,255,.14); color: #fff; font-size: 12px; font-weight: 700;
+      cursor: pointer; font-family: inherit; white-space: nowrap; text-decoration: none;
+    }
+    .btn:hover { background: rgba(255,255,255,.24); }
+    .btn-white { background: #fff; color: #0f5132; border-color: #fff; }
+    .btn-white:hover { background: #e8f5ee; }
+
+    .main { max-width: 1360px; margin: 0 auto; padding: 18px 16px 40px; }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: #fff; border: 1px solid #d9e2dd; border-radius: 12px;
+      padding: 13px 15px; box-shadow: 0 2px 8px rgba(15, 81, 50, .05);
+    }
+    .kpi span { display: block; font-size: 11px; font-weight: 700; color: #5c6b63; text-transform: uppercase; letter-spacing: .04em; }
+    .kpi b { display: block; font-size: 24px; font-weight: 900; margin-top: 4px; color: #0f5132; }
+    .kpi.warn b { color: #b45309; }
+    .kpi.bad b { color: #b42318; }
+    .kpi.good b { color: #0f766e; }
+
+    .card {
+      background: #fff; border: 1px solid #d9e2dd; border-radius: 14px;
+      box-shadow: 0 2px 10px rgba(15, 81, 50, .06); overflow: hidden;
+    }
+    .toolbar {
+      padding: 13px 16px; display: flex; flex-wrap: wrap; gap: 9px;
+      align-items: center; border-bottom: 1px solid #e6ece8; background: #fafcfb;
+    }
+    .toolbar input, .toolbar select {
+      padding: 8px 11px; border: 1px solid #cbd5d0; border-radius: 8px;
+      font-size: 13px; font-family: inherit; background: #fff; color: #102018;
+    }
+    .toolbar input[type=search] { flex: 1 1 220px; min-width: 180px; }
+    .count-pill {
+      margin-left: auto; font-size: 12px; font-weight: 700;
+      background: #e8f5ee; color: #0f5132; padding: 5px 11px; border-radius: 999px;
+    }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      background: #0f5132; color: #fff; text-align: left; padding: 10px 11px;
+      font-size: 11px; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap;
+    }
+    tbody td {
+      padding: 10px 11px; border-bottom: 1px solid #edf2ef; vertical-align: top;
+    }
+    tbody tr:hover { background: #f8fbf9; }
+    tbody tr.low-row { background: #fff8f7; }
+    .sub { display: block; font-size: 11.5px; color: #5c6b63; margin-top: 2px; }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .b-ok { background: #dcfce7; color: #166534; }
+    .b-pend { background: #fef3c7; color: #92400e; }
+    .b-low { background: #fee2e2; color: #991b1b; }
+    .stars-txt { color: #d97706; font-weight: 700; white-space: nowrap; }
+    .stars-txt.low { color: #b42318; }
+    .act-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .act-btn {
+      padding: 5px 9px; border-radius: 7px; border: 1px solid #cbd5d0;
+      background: #fff; color: #102018; font-size: 11.5px; font-weight: 700;
+      cursor: pointer; text-decoration: none; white-space: nowrap; font-family: inherit;
+    }
+    .act-btn:hover { background: #f0f5f2; }
+    .act-btn.wa { background: #16a34a; color: #fff; border-color: #16a34a; }
+    .act-btn.wa:hover { background: #15803d; }
+    .err-box {
+      display: none; margin: 14px 16px; padding: 11px 14px; border-radius: 10px;
+      background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; font-size: 13px;
+    }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: #0f5132; color: #fff;
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      box-shadow: 0 8px 20px rgba(0,0,0,.2); opacity: 0; pointer-events: none; transition: opacity .2s;
+      z-index: 99;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/dashboard/logo.png" alt="SP" onerror="this.style.display='none'" />
+      <div>
+        <h1>Customer Feedback Dashboard</h1>
+        <p>Invoice-wise Ratings &amp; WhatsApp Links (Cloudflare D1)</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="btnCsv">Download CSV</button>
+      <button class="btn btn-white" id="btnRefresh">⟳ Refresh</button>
+      <a class="btn" href="/dashboard/">← Dashboard</a>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="kpis">
+      <div class="kpi"><span>Total Invoices</span><b id="kTotal">—</b></div>
+      <div class="kpi good"><span>Received</span><b id="kReceived">—</b></div>
+      <div class="kpi warn"><span>Pending</span><b id="kPending">—</b></div>
+      <div class="kpi bad"><span>Low Ratings (1–2★)</span><b id="kLow">—</b></div>
+      <div class="kpi"><span>Avg Delivery</span><b id="kDel">—</b></div>
+      <div class="kpi"><span>Avg Quality</span><b id="kQual">—</b></div>
+      <div class="kpi"><span>Response Rate</span><b id="kRate">—</b></div>
+    </section>
+
+    <section class="card">
+      <div class="toolbar">
+        <input type="search" id="searchInp" placeholder="Search firm, invoice, order ID, area, phone, comment…" />
+        <select id="statusSel">
+          <option value="all">All Invoices</option>
+          <option value="pending">Pending Feedback</option>
+          <option value="received">Received</option>
+          <option value="low">Low Rating (1–2★)</option>
+        </select>
+        <input type="date" id="fromInp" title="Invoice Date From" />
+        <input type="date" id="toInp" title="Invoice Date To" />
+        <span class="count-pill" id="countPill">Loading…</span>
+      </div>
+      <div class="err-box" id="errBox"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Invoice / Order</th>
+              <th>Firm &amp; Contact</th>
+              <th>Dates (BF / I)</th>
+              <th>Status</th>
+              <th>Delivery</th>
+              <th>Quality</th>
+              <th>Comment</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr><td colspan="8" style="text-align:center;padding:30px;color:#5c6b63;">Loading feedback data…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+    import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+    const D1_API_URL = "https://wms-api.satijapaper.com";
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBxt4HtZm03WQzQD7mMNOyIQr-KxAHBaO8",
+      authDomain: "sp-dashboard-1e9c8.firebaseapp.com",
+      projectId: "sp-dashboard-1e9c8",
+      storageBucket: "sp-dashboard-1e9c8.firebasestorage.app",
+      messagingSenderId: "347959572660",
+      appId: "1:347959572660:web:72c16e7289d63bcaff3fe1"
+    };
+
+    const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+
+    let allRows = [];
+    let currentUser = null;
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function toast(msg) {
+      const t = $('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    function stars(n) {
+      if (!n) return '—';
+      const cls = n <= 2 ? 'stars-txt low' : 'stars-txt';
+      return `<span class="${cls}">${'★'.repeat(n)}${'☆'.repeat(5 - n)} (${n})</span>`;
+    }
+
+    function filteredRows() {
+      const q = $('searchInp').value.trim().toLowerCase();
+      const st = $('statusSel').value;
+      const from = $('fromInp').value;
+      const to = $('toInp').value;
+
+      return allRows.filter(r => {
+        if (st === 'pending' && r.submitted) return false;
+        if (st === 'received' && !r.submitted) return false;
+        if (st === 'low' && !r.isLow) return false;
+        if (from && r.refDateYmd && r.refDateYmd < from) return false;
+        if (to && r.refDateYmd && r.refDateYmd > to) return false;
+        if (q) {
+          const hay = [r.invoiceNo, r.orderId, r.firmName, r.areaName, r.customerName, r.phone, r.comments].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function render() {
+      const rows = filteredRows();
+      $('countPill').textContent = `${rows.length} of ${allRows.length} shown`;
+      if (!rows.length) {
+        $('tbody').innerHTML = `<tr><td colspan="8" style="text-align:center;padding:30px;color:#5c6b63;">No matching invoices found.</td></tr>`;
+        return;
+      }
+      $('tbody').innerHTML = rows.map(r => {
+        const badge = r.isLow
+          ? '<span class="badge b-low">Low Rating</span>'
+          : (r.submitted ? '<span class="badge b-ok">Received</span>' : '<span class="badge b-pend">Pending</span>');
+        return `<tr class="${r.isLow ? 'low-row' : ''}">
+          <td><b>${esc(r.invoiceNo || '—')}</b><span class="sub">${esc(r.orderId || '—')}</span></td>
+          <td><b>${esc(r.firmName || '—')}</b><span class="sub">${esc([r.customerName, r.areaName, r.phone].filter(Boolean).join(' · '))}</span></td>
+          <td><b>${esc(r.refDate || '—')}</b><span class="sub">Order: ${esc(r.orderDate || '—')}</span></td>
+          <td>${badge}${r.submittedAt ? `<span class="sub">${esc(r.submittedAt)}</span>` : ''}</td>
+          <td>${stars(r.deliveryRating)}</td>
+          <td>${stars(r.qualityRating)}</td>
+          <td style="max-width:260px;word-break:break-word;">${r.comments ? esc(r.comments) : '<span class="sub">—</span>'}</td>
+          <td>
+            <div class="act-group">
+              ${r.whatsappUrl ? `<a class="act-btn wa" href="${esc(r.whatsappUrl)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+              <button type="button" class="act-btn" data-copy="${esc(r.url)}">Copy Link</button>
+              <a class="act-btn" href="${esc(r.url)}" target="_blank" rel="noopener">Open</a>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+
+      document.querySelectorAll('[data-copy]').forEach(btn => {
+        btn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(btn.dataset.copy);
+            toast('Feedback link copied!');
+          } catch (_) {
+            prompt('Copy feedback link:', btn.dataset.copy);
+          }
+        };
+      });
+    }
+
+    async function loadData() {
+      $('errBox').style.display = 'none';
+      $('btnRefresh').disabled = true;
+      try {
+        const u = auth.currentUser || currentUser;
+        if (!u) throw new Error('Please sign in via Satija Paper Dashboard first.');
+        const idToken = await u.getIdToken();
+        const res = await fetch(`${D1_API_URL}/?action=getFeedbackAdminData&status=all`, {
+          headers: { Authorization: `Bearer ${idToken}` }
+        });
+        const json = await res.json();
+        if (!res.ok || json.status !== 'success') throw new Error(json.message || `HTTP ${res.status}`);
+
+        const s = json.summary || {};
+        $('kTotal').textContent = s.total ?? 0;
+        $('kReceived').textContent = s.received ?? 0;
+        $('kPending').textContent = s.pending ?? 0;
+        $('kLow').textContent = s.lowRatings ?? 0;
+        $('kDel').textContent = s.avgDelivery ? `${s.avgDelivery} ★` : '—';
+        $('kQual').textContent = s.avgQuality ? `${s.avgQuality} ★` : '—';
+        $('kRate').textContent = `${s.responseRate ?? 0}%`;
+
+        allRows = Array.isArray(json.rows) ? json.rows : [];
+        render();
+      } catch (err) {
+        $('errBox').textContent = err.message || String(err);
+        $('errBox').style.display = 'block';
+        $('tbody').innerHTML = `<tr><td colspan="8" style="text-align:center;padding:30px;color:#991b1b;">Could not load data.</td></tr>`;
+      } finally {
+        $('btnRefresh').disabled = false;
+      }
+    }
+
+    $('searchInp').oninput = render;
+    $('statusSel').onchange = render;
+    $('fromInp').onchange = render;
+    $('toInp').onchange = render;
+    $('btnRefresh').onclick = loadData;
+
+    $('btnCsv').onclick = () => {
+      const rows = filteredRows();
+      const head = ['Invoice No','Order ID','Firm Name','Area','Customer','Phone','Order Date','Invoice Date (BF)','Invoice Amount','Status','Delivery Rating','Quality Rating','Comments','Submitted At','Feedback URL'];
+      const cell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+      const csv = [
+        head.map(cell).join(','),
+        ...rows.map(r => [
+          r.invoiceNo, r.orderId, r.firmName, r.areaName, r.customerName, r.phone,
+          r.orderDate, r.refDate, r.invoiceAmount,
+          r.isLow ? 'Low Rating' : (r.submitted ? 'Received' : 'Pending'),
+          r.deliveryRating || '', r.qualityRating || '', r.comments, r.submittedAt, r.url
+        ].map(cell).join(','))
+      ].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'satija-customer-feedback-' + new Date().toISOString().slice(0, 10) + '.csv';
+      a.click();
+    };
+
+    onAuthStateChanged(auth, user => {
+      if (user) {
+        currentUser = user;
+        loadData();
+      } else if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+        $('errBox').textContent = 'Please open this page through Satija Paper Dashboard so your login session is active.';
+        $('errBox').style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -12,7 +12,7 @@ import {
   onRoleChange, selectAllProcs
 }                                          from './admin/modal.view.js?v=20261204_sec1';
 import { canAccessProc }                   from './ui/access.js';
-import { PRODUCTS, DB, NAV_TABS }          from './data.js?v=20261229_masters1';
+import { PRODUCTS, DB, NAV_TABS }          from './data.js?v=20270102_feedback1';
 import { fetchBankDetails, getBankById } from './services/bank.service.js';
 import { fetchGodownList, getGodownList } from './services/godown.service.js';
 import { BANK_QR }                        from './bank-qr.js';

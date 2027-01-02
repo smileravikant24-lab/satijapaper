@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Customer Feedback — Satija Paper</title>
+  <link rel="icon" type="image/png" href="/dashboard/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --green: #0f5132;
+      --green-mid: #198754;
+      --green-soft: #e8f5ee;
+      --green-border: #c6e2d3;
+      --bg: #f3f7f5;
+      --card: #ffffff;
+      --ink: #13221a;
+      --muted: #5c6b63;
+      --border: #d9e2dd;
+      --star-off: #d5dcd8;
+      --star-on: #f59e0b;
+      --danger: #b42318;
+      --danger-bg: #fef3f2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+      background: linear-gradient(180deg, #eaf3ee 0%, var(--bg) 38%, #f7f9f8 100%);
+      color: var(--ink);
+      padding: 16px 14px 36px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 520px; margin: 0 auto; }
+
+    .brand-bar {
+      background: linear-gradient(135deg, var(--green) 0%, #146c43 100%);
+      color: #fff;
+      border-radius: 16px 16px 0 0;
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      box-shadow: 0 8px 24px rgba(15, 81, 50, .14);
+    }
+    .brand-logo {
+      width: 48px; height: 48px;
+      border-radius: 12px;
+      background: #fff;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; flex-shrink: 0;
+      font-weight: 800; color: var(--green); font-size: 18px;
+    }
+    .brand-logo img { width: 42px; height: 42px; object-fit: contain; }
+    .brand-bar h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: .2px; }
+    .brand-bar p { margin: 2px 0 0; font-size: 12.5px; color: #cde7da; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-top: none;
+      border-radius: 0 0 16px 16px;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(15, 81, 50, .08);
+    }
+
+    .inv-box {
+      background: var(--green-soft);
+      border: 1px solid var(--green-border);
+      border-left: 4px solid var(--green);
+      border-radius: 12px;
+      padding: 13px 15px;
+      margin-bottom: 18px;
+    }
+    .inv-firm { font-size: 15.5px; font-weight: 800; color: var(--green); margin-bottom: 6px; line-height: 1.3; }
+    .inv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 12px;
+      font-size: 12.5px;
+    }
+    .inv-item span { display: block; color: var(--muted); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+    .inv-item b { color: var(--ink); font-weight: 700; word-break: break-word; }
+
+    .intro {
+      font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0 0 18px;
+    }
+    .intro strong { color: var(--ink); }
+
+    .q-block {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 14px 12px;
+      margin-bottom: 14px;
+      background: #fcfefd;
+    }
+    .q-title { font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.35; }
+    .q-hi { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .req { color: var(--danger); }
+
+    .stars {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      justify-content: space-between;
+    }
+    .star-btn {
+      flex: 1;
+      height: 52px;
+      border-radius: 11px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: transform .1s ease, border-color .15s, background .15s;
+      font-family: inherit;
+      padding: 0;
+    }
+    .star-btn:active { transform: scale(.95); }
+    .star-btn .s-ico { font-size: 22px; line-height: 1; color: var(--star-off); transition: color .12s; }
+    .star-btn .s-num { font-size: 10.5px; font-weight: 700; color: var(--muted); }
+    .star-btn.active {
+      border-color: #f59e0b;
+      background: #fffbeb;
+    }
+    .star-btn.active .s-ico { color: var(--star-on); }
+    .star-btn.active .s-num { color: #92400e; }
+    .star-btn.low.active { border-color: #ef4444; background: #fef2f2; }
+    .star-btn.low.active .s-ico { color: #ef4444; }
+    .star-btn.low.active .s-num { color: #991b1b; }
+
+    .rate-label {
+      margin-top: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--green);
+      min-height: 18px;
+      text-align: center;
+    }
+    .rate-label.low { color: var(--danger); }
+
+    textarea {
+      width: 100%;
+      min-height: 92px;
+      margin-top: 10px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink);
+      background: #fff;
+      resize: vertical;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--green-mid); box-shadow: 0 0 0 3px rgba(25, 135, 84, .12); }
+
+    .err-box {
+      display: none;
+      background: var(--danger-bg);
+      color: var(--danger);
+      border: 1px solid #fecdca;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .submit-btn {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 18px;
+      background: linear-gradient(135deg, var(--green) 0%, var(--green-mid) 100%);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 6px 18px rgba(15, 81, 50, .2);
+      transition: transform .1s, opacity .15s;
+    }
+    .submit-btn:active { transform: scale(.985); }
+    .submit-btn:disabled { opacity: .65; cursor: not-allowed; }
+
+    .center-state {
+      text-align: center;
+      padding: 28px 10px;
+    }
+    .icon-circle {
+      width: 64px; height: 64px;
+      border-radius: 50%;
+      margin: 0 auto 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 30px;
+      background: var(--green-soft);
+      color: var(--green);
+    }
+    .icon-circle.err { background: var(--danger-bg); color: var(--danger); }
+    .center-state h2 { margin: 0 0 6px; font-size: 20px; font-weight: 800; color: var(--green); }
+    .center-state.err h2 { color: var(--danger); }
+    .center-state p { margin: 0 auto; font-size: 13.5px; color: var(--muted); line-height: 1.55; max-width: 38ch; }
+    .summary-pills {
+      display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+      margin-top: 16px;
+    }
+    .s-pill {
+      background: var(--green-soft);
+      border: 1px solid var(--green-border);
+      color: var(--green);
+      font-size: 12.5px; font-weight: 700;
+      padding: 7px 12px; border-radius: 999px;
+    }
+    .spinner {
+      width: 38px; height: 38px;
+      border: 4px solid var(--green-soft);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      margin: 0 auto 12px;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .foot {
+      text-align: center;
+      margin-top: 16px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand-bar">
+      <div class="brand-logo">
+        <img src="/dashboard/logo.png" alt="SP" onerror="this.remove();this.parentNode.textContent='SP';" />
+      </div>
+      <div>
+        <h1>Satija Paper</h1>
+        <p>Customer Feedback · ग्राहक प्रतिक्रिया</p>
+      </div>
+    </div>
+
+    <div class="card" id="card">
+      <div class="center-state">
+        <div class="spinner"></div>
+        <p>Loading your invoice details…</p>
+      </div>
+    </div>
+
+    <div class="foot">© Satija Paper · Trusted Paper Partner</div>
+  </div>
+
+  <script>
+    const API_URL = 'https://wms-api.satijapaper.com';
+    const RATE_LABELS = {
+      1: '1/5 · Very Poor / बहुत खराब',
+      2: '2/5 · Poor / सुधार की ज़रूरत',
+      3: '3/5 · Average / ठीक-ठाक',
+      4: '4/5 · Good / अच्छा',
+      5: '5/5 · Excellent / बहुत बढ़िया'
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const token = (params.get('t') || '').trim();
+    const card = document.getElementById('card');
+
+    let deliveryRating = 0;
+    let qualityRating = 0;
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function renderError(title, msg) {
+      card.innerHTML = `
+        <div class="center-state err">
+          <div class="icon-circle err">!</div>
+          <h2>${esc(title)}</h2>
+          <p>${esc(msg)}</p>
+        </div>`;
+    }
+
+    function renderDone(info, already) {
+      const dr = Number(info.deliveryRating) || 0;
+      const qr = Number(info.qualityRating) || 0;
+      card.innerHTML = `
+        <div class="center-state">
+          <div class="icon-circle">✓</div>
+          <h2>${already ? 'Feedback Already Received' : 'Thank You! धन्यवाद!'}</h2>
+          <p>
+            ${already
+              ? 'Is invoice ke liye aapka feedback pehle hi receive ho chuka hai.'
+              : 'Aapka feedback successfully save ho gaya hai. Satija Paper ko chunne ke liye dhanyawad!'}
+          </p>
+          ${(dr || qr) ? `
+            <div class="summary-pills">
+              ${dr ? `<span class="s-pill">Delivery: ${'★'.repeat(dr)}${'☆'.repeat(5 - dr)} (${dr}/5)</span>` : ''}
+              ${qr ? `<span class="s-pill">Quality: ${'★'.repeat(qr)}${'☆'.repeat(5 - qr)} (${qr}/5)</span>` : ''}
+            </div>` : ''}
+          ${info.submittedAt ? `<p style="margin-top:12px;font-size:12px;">Submitted: ${esc(info.submittedAt)}</p>` : ''}
+        </div>`;
+    }
+
+    function starButtonsHtml(group) {
+      let html = '';
+      for (let i = 1; i <= 5; i++) {
+        html += `<button type="button" class="star-btn" data-group="${group}" data-val="${i}" aria-label="${i} stars">
+          <span class="s-ico">★</span><span class="s-num">${i}</span>
+        </button>`;
+      }
+      return html;
+    }
+
+    function updateStars(group, val) {
+      const btns = document.querySelectorAll(`.star-btn[data-group="${group}"]`);
+      const isLow = val > 0 && val <= 2;
+      btns.forEach(b => {
+        const n = Number(b.dataset.val);
+        b.classList.toggle('active', n <= val);
+        b.classList.toggle('low', isLow && n <= val);
+      });
+      const lbl = document.getElementById(group + 'Label');
+      if (lbl) {
+        lbl.textContent = RATE_LABELS[val] || '';
+        lbl.classList.toggle('low', isLow);
+      }
+    }
+
+    function renderForm(d) {
+      card.innerHTML = `
+        <div class="inv-box">
+          <div class="inv-firm">${esc(d.firmName || 'Customer')}</div>
+          <div class="inv-grid">
+            <div class="inv-item"><span>Invoice No.</span><b>${esc(d.invoiceNo || '—')}</b></div>
+            <div class="inv-item"><span>Order ID</span><b>${esc(d.orderId || '—')}</b></div>
+            <div class="inv-item"><span>Invoice Date</span><b>${esc(d.refDate || '—')}</b></div>
+            <div class="inv-item"><span>Order Date</span><b>${esc(d.orderDate || '—')}</b></div>
+            ${d.areaName ? `<div class="inv-item"><span>Area</span><b>${esc(d.areaName)}</b></div>` : ''}
+            ${d.customerName ? `<div class="inv-item"><span>Contact</span><b>${esc(d.customerName)}</b></div>` : ''}
+          </div>
+        </div>
+
+        <p class="intro">
+          Please take <strong>10 seconds</strong> to rate your experience. ·
+          कृपया <strong>10 सेकंड</strong> निकालकर अपना अनुभव साझा करें।
+        </p>
+
+        <form id="fbForm">
+          <div class="q-block">
+            <div class="q-title">1. How was your delivery experience? <span class="req">*</span></div>
+            <div class="q-hi">आपका डिलीवरी अनुभव कैसा रहा?</div>
+            <div class="stars">${starButtonsHtml('delivery')}</div>
+            <div class="rate-label" id="deliveryLabel"></div>
+          </div>
+
+          <div class="q-block">
+            <div class="q-title">2. How satisfied are you with product quality &amp; packing? <span class="req">*</span></div>
+            <div class="q-hi">आप उत्पाद की गुणवत्ता और पैकिंग से कितने संतुष्ट हैं?</div>
+            <div class="stars">${starButtonsHtml('quality')}</div>
+            <div class="rate-label" id="qualityLabel"></div>
+          </div>
+
+          <div class="q-block">
+            <div class="q-title">3. Any problem or suggestion? (Optional)</div>
+            <div class="q-hi">कृपया समस्या के बारे में बताएं या कोई सुझाव दें।</div>
+            <textarea id="fbComments" maxlength="2000" placeholder="Write here… / यहाँ लिखें…"></textarea>
+          </div>
+
+          <div class="err-box" id="errBox"></div>
+          <button type="submit" class="submit-btn" id="submitBtn">Submit Feedback · फ़ीडबैक भेजें</button>
+        </form>
+      `;
+
+      document.querySelectorAll('.star-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const g = btn.dataset.group;
+          const v = Number(btn.dataset.val);
+          if (g === 'delivery') deliveryRating = v;
+          else qualityRating = v;
+          updateStars(g, v);
+          document.getElementById('errBox').style.display = 'none';
+        });
+      });
+
+      document.getElementById('fbForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errBox = document.getElementById('errBox');
+        errBox.style.display = 'none';
+
+        if (!deliveryRating) {
+          errBox.textContent = 'Please select Delivery rating (1–5 stars). / कृपया डिलीवरी रेटिंग चुनें।';
+          errBox.style.display = 'block';
+          return;
+        }
+        if (!qualityRating) {
+          errBox.textContent = 'Please select Quality & Packing rating (1–5 stars). / कृपया क्वालिटी रेटिंग चुनें।';
+          errBox.style.display = 'block';
+          return;
+        }
+
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;
+        btn.textContent = 'Submitting… / भेज रहे हैं…';
+
+        try {
+          const res = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'submitFeedback',
+              token,
+              deliveryRating,
+              qualityRating,
+              comments: document.getElementById('fbComments').value.trim()
+            })
+          });
+          const json = await res.json();
+          if (json.status === 'already_submitted') {
+            renderDone(json, true);
+            return;
+          }
+          if (json.status !== 'success') {
+            throw new Error(json.message || 'Could not submit feedback.');
+          }
+          renderDone({
+            deliveryRating,
+            qualityRating,
+            submittedAt: json.submittedAt || ''
+          }, false);
+        } catch (err) {
+          errBox.textContent = err.message || 'Network error — please try again.';
+          errBox.style.display = 'block';
+          btn.disabled = false;
+          btn.textContent = 'Submit Feedback · फ़ीडबैक भेजें';
+        }
+      });
+    }
+
+    async function init() {
+      if (!token) {
+        renderError('Invalid Link', 'Please open the exact feedback link shared on WhatsApp by Satija Paper.');
+        return;
+      }
+      try {
+        const res = await fetch(`${API_URL}/?action=getFeedbackInfo&t=${encodeURIComponent(token)}`);
+        const json = await res.json();
+        if (!res.ok || json.status !== 'success' || !json.data) {
+          renderError('Link Not Found', (json && json.message) || 'This feedback link is invalid or expired.');
+          return;
+        }
+        if (json.data.submitted) {
+          renderDone(json.data, true);
+          return;
+        }
+        renderForm(json.data);
+      } catch (err) {
+        renderError('Connection Error', 'Unable to load invoice details right now. Please try again in a moment.');
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
